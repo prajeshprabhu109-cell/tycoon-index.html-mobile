@@ -1,0 +1,1812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta charset="UTF-8">
+    <title>Supercar Dealer Tycoon - Ultra 3D</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/controls/OrbitControls.js"></script>
+
+    <script src="https://game-cdn.poki.com/scripts/v2/poki-sdk.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700;900&display=swap');
+
+        /* ============================================
+           BASE STYLES (all screen sizes)
+        ============================================ */
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #020617;
+            color: #f8fafc;
+            overflow: hidden;
+            height: 100dvh;
+            width: 100vw;
+            touch-action: manipulation;
+            display: flex;
+            flex-direction: column;
+            margin: 0; padding: 0;
+        }
+
+        .garage-bg {
+            background: radial-gradient(circle at 20% 30%, #1e1b4b 0%, #020617 70%);
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            transition: background 1s ease;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1.5rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        .glass-button {
+            width: 60px; height: 60px; flex-shrink: 0; border-radius: 50%;
+            background: rgba(30, 41, 59, 0.6); backdrop-filter: blur(8px);
+            border: 2px solid rgba(56, 189, 248, 0.5);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            transition: all 0.2s ease; cursor: pointer;
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.1);
+            user-select: none;
+        }
+        .glass-button:active { transform: scale(0.9); background: rgba(56, 189, 248, 0.4); }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .goal-bar {
+            height: 4px; background: rgba(255,255,255,0.1); width: 100%;
+            position: fixed; top: 0; left: 0; z-index: 100;
+            flex-shrink: 0;
+        }
+        .goal-fill {
+            height: 100%; background: linear-gradient(90deg, #22d3ee, #a855f7);
+            box-shadow: 0 0 10px #22d3ee; transition: width 1s ease-in-out;
+        }
+
+        #news-ticker {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            background: rgba(0,0,0,0.8); height: 28px; z-index: 500;
+            overflow: hidden; display: flex; align-items: center;
+            border-top: 1px solid rgba(56, 189, 248, 0.3); backdrop-filter: blur(10px);
+        }
+
+        .ticker-content {
+            white-space: nowrap; display: inline-block; padding-left: 100%;
+            animation: ticker 30s linear infinite; font-size: 10px;
+            font-weight: 800; text-transform: uppercase; letter-spacing: 1px; color: #cbd5e1;
+        }
+
+        @keyframes ticker {
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(-100%, 0, 0); }
+        }
+
+        .modal-card {
+            position: fixed; left: 50%; bottom: 20%; width: 95%; max-width: 400px;
+            transform: translate(-50%, 150%); transition: transform 0.6s cubic-bezier(0.19, 1, 0.22, 1);
+            opacity: 0; z-index: 1000; visibility: hidden; pointer-events: none;
+        }
+        .modal-card.active { transform: translate(-50%, 0); opacity: 1; visibility: visible; pointer-events: auto; }
+
+        .tab-btn {
+            background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #94a3b8; font-size: 8px; border-radius: 6px;
+        }
+        .tab-btn.active { background: rgba(56, 189, 248, 0.2); border-color: rgba(56, 189, 248, 0.5); color: white; }
+
+        /* ============================================
+           DESKTOP LAYOUT (≥ 769px)
+        ============================================ */
+        #main-container {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 280px 1fr 80px;
+            gap: 1rem;
+            padding: 1rem;
+            position: relative;
+            z-index: 5;
+            height: calc(100dvh - 28px);
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        #three-container { width: 100%; height: 100%; position: relative; cursor: grab; }
+        #three-container:active { cursor: grabbing; }
+
+        /* ============================================
+           ANIMATIONS
+        ============================================ */
+        @keyframes float-up {
+            0% { opacity: 0; transform: translateY(0); }
+            50% { opacity: 1; }
+            100% { opacity: 0; transform: translateY(-30px); }
+        }
+        .float-info {
+            position: absolute; font-weight: 900; font-size: 14px;
+            pointer-events: none; animation: float-up 1.5s ease-out forwards; z-index: 200;
+            text-shadow: 0 2px 5px rgba(0,0,0,0.8);
+        }
+
+        @keyframes popUpFade {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+            50% { transform: translate(-50%, -40px) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -60px) scale(1); }
+        }
+        .cash-pop {
+            position: fixed; color: #4ade80; font-weight: 900; font-size: 24px;
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.8), 0 2px 4px rgba(0,0,0,1);
+            pointer-events: none; z-index: 9999; animation: popUpFade 1.2s ease-out forwards;
+        }
+
+        @keyframes pulse-ring-blue { 0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7); } 100% { box-shadow: 0 0 0 15px rgba(34, 211, 238, 0); } }
+        @keyframes pulse-ring-red { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); } 100% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); } }
+        @keyframes pulse-ring-green { 0% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7); } 100% { box-shadow: 0 0 0 15px rgba(74, 222, 128, 0); } }
+        @keyframes pulse-ring-amber { 0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); } 100% { box-shadow: 0 0 0 15px rgba(245, 158, 11, 0); } }
+
+        .tutorial-pulse-blue { animation: pulse-ring-blue 1s infinite; border-color: #22d3ee !important; position: relative; z-index: 50; }
+        .tutorial-pulse-red { animation: pulse-ring-red 1s infinite; border-color: #ef4444 !important; position: relative; z-index: 50; }
+        .tutorial-pulse-green { animation: pulse-ring-green 1s infinite; border-color: #4ade80 !important; position: relative; z-index: 50; }
+        .tutorial-pulse-amber { animation: pulse-ring-amber 1s infinite; position: relative; z-index: 50; }
+
+        /* ============================================
+           OVERLAYS & MODALS
+        ============================================ */
+        #camera-flash {
+            position: fixed; inset: 0; background: white;
+            z-index: 3000; display: none; pointer-events: none;
+        }
+
+        #test-drive-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.8);
+            z-index: 2000; display: none; flex-direction: column;
+            align-items: center; justify-content: center; backdrop-filter: blur(15px);
+        }
+
+        .gauge-container {
+            width: 90vw; max-width: 300px; height: 24px; background: #1e293b;
+            border-radius: 12px; position: relative; overflow: hidden;
+            border: 2px solid rgba(255,255,255,0.1);
+        }
+
+        .gauge-zone {
+            position: absolute; height: 100%; background: #22c55e;
+            box-shadow: 0 0 20px #22c55e; width: 40px; left: 130px;
+        }
+
+        .gauge-pointer {
+            position: absolute; height: 100%; width: 4px;
+            background: white; box-shadow: 0 0 10px white; left: 0;
+        }
+
+        #idle-modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 4000;
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            backdrop-filter: blur(10px);
+        }
+
+        #save-indicator {
+            position: fixed; top: 8px; right: 8px; z-index: 5000;
+            background: rgba(34, 197, 94, 0.2); border: 1px solid rgba(34, 197, 94, 0.5);
+            color: #4ade80; font-size: 10px; font-weight: 900; padding: 4px 10px;
+            border-radius: 20px; text-transform: uppercase; letter-spacing: 1px;
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.2);
+            opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+        }
+
+        /* ============================================
+           TABLET (768px – 1024px)
+        ============================================ */
+        @media (max-width: 1024px) {
+            #main-container { grid-template-columns: 220px 1fr 70px; gap: 0.75rem; }
+        }
+
+        /* ============================================
+           MOBILE (≤ 768px) — COMPLETE REWRITE
+        ============================================ */
+        @media (max-width: 768px) {
+
+            body { overflow: hidden; height: 100dvh; }
+
+            /* --- MAIN GRID: stack everything vertically --- */
+            #main-container {
+                display: flex;
+                flex-direction: column;
+                height: calc(100dvh - 28px);
+                padding: 6px 6px 0 6px;
+                gap: 6px;
+                overflow: hidden;
+            }
+
+            /* --- LEFT PANEL (stats + tabs): compact strip at top --- */
+            #main-container > div:first-child {
+                flex-shrink: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                max-height: 42vh;
+                min-height: 0;
+                overflow: hidden;
+            }
+
+            /* Stats panel: shrink padding, make row layout */
+            #main-container > div:first-child > .glass-panel:first-child {
+                padding: 8px 10px !important;
+                border-radius: 12px !important;
+                flex-shrink: 0;
+            }
+
+            /* Money display */
+            #money-display {
+                font-size: 1.3rem !important;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                line-height: 1.2;
+            }
+
+            /* Tab panel: make it scrollable */
+            #main-container > div:first-child > .glass-panel:last-child {
+                padding: 8px !important;
+                border-radius: 12px !important;
+                flex: 1;
+                min-height: 0;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+            }
+
+            /* Tab button text slightly bigger to tap easier */
+            .tab-btn {
+                font-size: 9px !important;
+                padding-top: 6px !important;
+                padding-bottom: 6px !important;
+                min-height: 30px;
+            }
+
+            /* Tab content area scrollable */
+            #main-container > div:first-child > .glass-panel:last-child > .flex-1 {
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+
+            /* --- CENTER COLUMN (3D + market): fills available space --- */
+            #main-container > div:nth-child(2) {
+                flex: 1;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                position: relative;
+            }
+
+            /* 3D canvas fills center */
+            #three-container {
+                flex: 1;
+                min-height: 0;
+                width: 100%;
+            }
+
+            /* VIP button — reposition so it doesn't overlap inventory */
+            #main-container > div:nth-child(2) > a,
+            #main-container > div:nth-child(2) > button[onclick*="vip"] {
+                top: 6px !important;
+                right: 6px !important;
+                font-size: 9px !important;
+                padding: 5px 10px !important;
+            }
+
+            /* Inventory nav — tighter */
+            #main-container > div:nth-child(2) > div.absolute.top-8 {
+                top: 6px !important;
+                left: 50% !important;
+                transform: translateX(-50%) !important;
+                padding: 4px 12px !important;
+                gap: 8px !important;
+            }
+
+            /* Market strip at bottom of center — compact */
+            #main-container > div:nth-child(2) > div.pt-4 {
+                padding: 4px 6px 4px 6px !important;
+                flex-shrink: 0;
+            }
+            #market-list {
+                gap: 8px !important;
+            }
+            #market-list > div,
+            #market-list > div[onclick] {
+                min-width: 130px !important;
+                height: 68px !important;
+                padding: 8px !important;
+                border-radius: 10px !important;
+            }
+
+            /* --- RIGHT ACTION COLUMN: horizontal scrolling strip at bottom --- */
+            .action-column {
+                flex-direction: row !important;
+                flex-shrink: 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                padding: 4px 4px 4px 4px !important;
+                gap: 6px !important;
+                justify-content: flex-start !important;
+                overflow-x: auto !important;
+                overflow-y: visible !important;
+                -webkit-overflow-scrolling: touch;
+                flex-wrap: nowrap !important;
+                align-items: center !important;
+            }
+
+            /* Slightly smaller action buttons on mobile */
+            .glass-button {
+                width: 52px !important;
+                height: 52px !important;
+                flex-shrink: 0 !important;
+            }
+            .glass-button span { font-size: 7px !important; }
+
+            /* --- CUSTOMER MODAL: stick near bottom, full width --- */
+            .modal-card {
+                bottom: 32px !important;
+                width: 96% !important;
+                max-width: 100% !important;
+            }
+
+            /* --- MONEY DISPLAY FIX --- */
+            #balance-display {
+                font-size: 1.1rem !important;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* --- TEST DRIVE OVERLAY: bigger tap target --- */
+            #test-drive-overlay button {
+                font-size: 1rem !important;
+                padding: 1rem 2.5rem !important;
+                margin-top: 2rem !important;
+            }
+
+            /* --- IDLE MODAL: fits small screens --- */
+            #idle-modal .glass-panel {
+                width: 92vw !important;
+                padding: 1.25rem !important;
+            }
+            #idle-profit-text { font-size: 1.75rem !important; }
+
+            /* --- SAVE INDICATOR: top right, not clipped --- */
+            #save-indicator { top: 6px !important; right: 6px !important; }
+
+            /* HP/Speed stats: smaller on mobile */
+            #hp-display, #speed-display { font-size: 8px !important; }
+
+            /* Swipe hint only on mobile */
+            .md\:hidden { display: block !important; }
+        }
+
+        /* ============================================
+           VERY SMALL PHONES (≤ 375px)
+        ============================================ */
+        @media (max-width: 375px) {
+            #main-container { padding: 4px 4px 0 4px; gap: 4px; }
+            .glass-button { width: 46px !important; height: 46px !important; }
+            .tab-btn { font-size: 8px !important; }
+            #money-display { font-size: 1.1rem !important; }
+            #market-list > div { min-width: 115px !important; height: 62px !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <audio id="bg-music" src="song.mp3" loop></audio>
+
+    <div id="save-indicator">💾 Saved</div>
+
+    <div class="goal-bar"><div id="goal-fill" class="goal-fill" style="width: 5%"></div></div>
+
+    <div id="garage-gradient" class="garage-bg"></div>
+    <div id="camera-flash"></div>
+
+    <div id="main-container">
+        <div class="flex flex-col gap-3 h-full min-h-0">
+            <div class="glass-panel p-4 flex-shrink-0">
+                <div class="flex justify-between items-center mb-1">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Global Capital</p>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-[10px] text-cyan-400">💎</span>
+                        <p id="diamonds-display" class="text-[10px] text-cyan-400 font-black">25</p>
+                    </div>
+                </div>
+                <h1 id="money-display" class="text-2xl font-black text-white">₹0</h1>
+
+                <div class="mt-3">
+                    <div class="flex justify-between items-end mb-1">
+                        <div class="flex items-center gap-2">
+                            <p id="car-name-display" class="text-[10px] text-slate-300 font-bold uppercase">---</p>
+                            <span id="trend-tag" class="hidden text-[7px] bg-orange-500 text-white px-1.5 py-0.5 rounded font-black animate-pulse">TRENDING</span>
+                        </div>
+                        <p id="percent-text" class="text-[10px] text-cyan-400 font-bold">0%</p>
+                    </div>
+                    <div class="w-full bg-slate-800/50 h-1.5 rounded-full overflow-hidden border border-white/5">
+                        <div id="progress-bar" class="h-full bg-cyan-400 shadow-[0_0_10px_#22d3ee]" style="width: 0%"></div>
+                    </div>
+
+                    <div class="mt-3 flex justify-between items-center">
+                        <p class="text-[8px] text-slate-500 font-bold uppercase tracking-wider">Brand Rep</p>
+                        <p id="brand-rep-display" class="text-[9px] text-purple-400 font-black">LVL 1</p>
+                    </div>
+
+                    <div class="mt-4 p-2 bg-black/30 rounded-lg border border-white/5">
+                        <div class="flex justify-between items-center text-[8px] font-black uppercase text-slate-500">
+                            <span>Power Rating</span>
+                            <span id="hp-display" class="text-orange-400">0 HP</span>
+                        </div>
+                        <div class="flex justify-between items-center text-[8px] font-black uppercase text-slate-500 mt-1">
+                            <span>Top Speed</span>
+                            <span id="speed-display" class="text-cyan-400">0 km/h</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-panel p-4 flex-1 flex flex-col min-h-0">
+                <div class="grid grid-cols-3 gap-1 mb-2">
+                    <button onclick="setTab('staff')" id="tab-staff" class="tab-btn active py-2 font-black uppercase">Dealer</button>
+                    <button onclick="setTab('facility')" id="tab-facility" class="tab-btn py-2 font-black uppercase">Build</button>
+                    <button onclick="setTab('studio')" id="tab-studio" class="tab-btn py-2 font-black uppercase">Studio</button>
+                </div>
+                <div class="grid grid-cols-3 gap-1 mb-3">
+                    <button onclick="setTab('auction')" id="tab-auction" class="tab-btn py-2 font-black uppercase">Bid</button>
+                    <button onclick="setTab('sales')" id="tab-sales" class="tab-btn py-2 font-black uppercase">Sales</button>
+                    <button onclick="setTab('rank')" id="tab-rank" class="tab-btn py-2 font-black uppercase">Rank</button>
+                </div>
+
+                <div class="flex-1 overflow-y-auto no-scrollbar pr-1">
+                    <div id="view-staff" class="space-y-4">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Showroom Management</p>
+                        <button onclick="hireMechanic()" class="btn-tap w-full py-4 bg-white/5 border border-white/10 rounded-xl flex flex-col items-center justify-center">
+                            <span class="text-xs font-black text-white uppercase">Hire Mechanic</span>
+                            <span id="hire-cost" class="text-[10px] text-slate-400 font-bold mt-1">₹5,00,000 (Auto Earn)</span>
+                        </button>
+                        <div class="p-3 bg-cyan-500/5 border border-cyan-500/10 rounded-xl">
+                            <p class="text-[9px] text-cyan-400 font-bold uppercase mb-1">Watch Ad For Bonus</p>
+                            <button onclick="claimDaily()" id="daily-claim-btn" class="w-full py-2 bg-cyan-500 text-white text-[10px] font-black uppercase rounded-lg shadow-lg">Get Reward (Ad)</button>
+                        </div>
+                    </div>
+
+                    <div id="view-facility" class="hidden space-y-4">
+                        <p class="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Branch Expansion</p>
+                        <div id="branch-list" class="space-y-2"></div>
+                        <div class="h-px bg-white/5 my-2"></div>
+                        <button onclick="upgradePrestige()" class="btn-tap w-full py-3 bg-purple-500/10 border border-purple-500/20 rounded-xl flex flex-col items-center">
+                            <span class="text-[10px] font-black text-white uppercase">Upgrade Showroom</span>
+                            <span id="prestige-cost-text" class="text-[8px] text-purple-400 font-bold">₹25,00,000</span>
+                        </button>
+                        <button onclick="buySlot()" class="btn-tap w-full py-3 bg-cyan-500/10 border border-cyan-500/20 rounded-xl flex flex-col items-center">
+                            <span class="text-[10px] font-black text-white uppercase">New Garage Slot</span>
+                            <span id="slot-cost-text" class="text-[8px] text-cyan-400 font-bold">₹10,00,000</span>
+                        </button>
+                    </div>
+
+                    <div id="view-studio" class="hidden space-y-4">
+                        <p class="text-[10px] text-slate-500 font-bold uppercase">Performance Tuning</p>
+                        <button onclick="tuneEngine()" class="btn-tap w-full py-3 bg-orange-500/10 border border-orange-500/20 rounded-xl flex flex-col items-center mb-2">
+                            <span class="text-xs font-black text-white uppercase">Stage Engine Up</span>
+                            <span id="engine-cost-text" class="text-[8px] text-orange-400 font-bold">₹2,50,000</span>
+                        </button>
+
+                        <div class="h-px bg-white/5 my-2"></div>
+                        <p class="text-[10px] text-slate-500 font-bold uppercase">Material Finish</p>
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <button onclick="setFinish('Standard')" class="py-2 bg-white/5 border border-white/10 rounded text-[7px] font-black uppercase text-white">Standard</button>
+                            <button onclick="setFinish('Matte')" class="py-2 bg-slate-800 border border-white/10 rounded text-[7px] font-black uppercase text-white">Matte (₹1L)</button>
+                            <button onclick="setFinish('Pearl')" class="py-2 bg-purple-900/30 border border-purple-500/30 rounded text-[7px] font-black uppercase text-purple-400">Pearl (₹3L)</button>
+                            <button onclick="setFinish('Chrome')" class="py-2 bg-cyan-900/30 border border-cyan-500/30 rounded text-[7px] font-black uppercase text-cyan-400">Chrome (5💎)</button>
+                        </div>
+                    </div>
+
+                    <div id="view-auction" class="hidden space-y-4">
+                        <div id="auction-active-panel" class="hidden space-y-3">
+                            <div class="bg-black/40 rounded-xl p-3 border border-white/5 text-center">
+                                <p id="auc-car-name" class="text-[9px] text-slate-500 uppercase font-black mb-1">---</p>
+                                <h2 id="auc-bid" class="text-lg font-black text-purple-400">₹0</h2>
+                                <p id="auc-timer" class="text-xs text-red-400 font-bold mt-1">10.0s</p>
+                            </div>
+                            <button onclick="placeAuctionBid()" id="bid-btn" class="btn-tap w-full py-4 bg-purple-500 hover:bg-purple-400 text-white font-black text-xs rounded-xl shadow-lg uppercase">Place Bid (+₹10L)</button>
+                            <button onclick="exitAuction()" class="btn-tap w-full py-3 bg-red-500/10 text-red-400 hover:bg-red-500/20 font-black text-[10px] rounded-xl border border-red-500/20 uppercase shadow-lg transition-colors">Exit Auction</button>
+                        </div>
+                        <button id="auc-entry-btn" onclick="enterAuctionQueue()" class="btn-tap w-full py-4 bg-slate-800 border border-white/10 rounded-xl font-black text-xs text-purple-400 uppercase hover:bg-slate-700 transition-colors">Enter Elite Event (₹1L)</button>
+                    </div>
+
+                    <div id="view-sales" class="hidden space-y-2">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Sales Ledger</p>
+                        <div id="sales-ledger-list" class="space-y-2"></div>
+                    </div>
+
+                    <div id="view-rank" class="hidden space-y-2">
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Global Leaderboard</p>
+                        <div id="leaderboard-list" class="space-y-2"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="relative h-full overflow-hidden flex flex-col">
+            <div id="three-container" class="flex-1 min-h-0"></div>
+            <div id="float-container" class="absolute inset-0 pointer-events-none"></div>
+
+            <p class="absolute bottom-6 left-1/2 -translate-x-1/2 text-[9px] font-bold text-white/40 uppercase tracking-widest pointer-events-none z-10 animate-pulse md:hidden">👆 Swipe to Rotate</p>
+
+            <div class="absolute top-8 left-1/2 -translate-x-1/2 flex items-center gap-4 bg-black/50 backdrop-blur px-4 py-2 rounded-full border border-white/10 z-20 shadow-2xl">
+                <button onclick="prevInventoryCar()" class="text-sm text-slate-400 hover:text-white transition-colors">◀</button>
+                <div class="flex flex-col items-center min-w-[100px]">
+                    <p class="text-[7px] text-slate-500 uppercase font-black tracking-widest">Inventory</p>
+                    <p id="inv-count-display" class="text-[10px] font-bold text-white leading-none mt-0.5">0/1 Slots</p>
+                </div>
+                <button onclick="nextInventoryCar()" class="text-sm text-slate-400 hover:text-white transition-colors">▶</button>
+            </div>
+
+            <button onclick="window.location.href='vip.html'" class="absolute top-8 right-8 z-30 px-5 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600 text-white text-[10px] font-black uppercase rounded-lg shadow-[0_0_20px_rgba(245,158,11,0.5)] hover:scale-105 transition-transform">
+                VIP Vault 👑
+            </button>
+
+            <div class="pt-4 px-4 pb-8 relative z-10 bg-gradient-to-t from-black to-transparent">
+                <p id="market-tutorial-text" class="text-[10px] text-cyan-400 font-black uppercase mb-2 text-center hidden animate-pulse">👇 Buy your first car to start! 👇</p>
+                <div id="market-list" class="flex gap-4 overflow-x-auto no-scrollbar pb-2"></div>
+            </div>
+        </div>
+
+        <div class="action-column flex flex-col items-center justify-start pt-12 pb-20 gap-3 h-full overflow-y-auto no-scrollbar">
+            <button onclick="toggleGarageMode()" id="garage-btn" class="glass-button border-green-500/50">
+                <span class="text-[9px] font-black text-green-400 mb-1 uppercase">Garage</span>
+                <div class="text-[12px]">🏠</div>
+            </button>
+            <button onclick="repair()" id="btn-repair" class="glass-button">
+                <span class="text-[9px] font-black text-cyan-400 mb-1 uppercase">Repair</span>
+                <div class="w-8 h-1.5 bg-cyan-400/20 rounded-full overflow-hidden">
+                    <div id="repair-tiny-bar" class="h-full bg-cyan-400" style="width: 0%"></div>
+                </div>
+            </button>
+            <button onclick="detail()" id="detail-btn" class="glass-button border-purple-500/50">
+                <span class="text-[9px] font-black text-purple-400 mb-1 uppercase">Detail</span>
+                <div class="flex gap-1">
+                    <div id="d-dot-1" class="w-1.5 h-1.5 rounded-full bg-slate-700 transition-colors"></div>
+                    <div id="d-dot-2" class="w-1.5 h-1.5 rounded-full bg-slate-700 transition-colors"></div>
+                    <div id="d-dot-3" class="w-1.5 h-1.5 rounded-full bg-slate-700 transition-colors"></div>
+                </div>
+            </button>
+            <button onclick="toggleInterior()" class="glass-button border-cyan-500/50">
+                <span class="text-[9px] font-black text-cyan-400 mb-1 uppercase" id="view-mode-text">Inside</span>
+                <div class="w-2 h-2 rounded-full bg-cyan-500 shadow-[0_0_8px_cyan]"></div>
+            </button>
+            <button onclick="startTestDrive()" class="glass-button border-orange-500/50">
+                <span class="text-[9px] font-black text-orange-400 mb-1 uppercase">Drive</span>
+                <div class="text-[7px] font-bold text-slate-500" id="perf-mult-text">x1.0</div>
+            </button>
+            <button onclick="takePhoto()" class="glass-button border-white/30">
+                <span class="text-[8px] font-black text-slate-300 mb-1 uppercase">Photo</span>
+                <div class="text-[12px]">📸</div>
+            </button>
+        </div>
+    </div>
+
+    <div id="customer-modal" class="modal-card glass-panel p-6 shadow-2xl border-t border-white/20">
+        <div class="flex items-center gap-4 mb-4">
+            <div id="customer-avatar" class="w-12 h-12 rounded-full bg-purple-500/20 flex items-center justify-center text-2xl border border-purple-500/30">👤</div>
+            <div class="flex-1">
+                <p id="customer-name" class="text-sm font-black text-white uppercase tracking-tighter">Collector</p>
+                <div class="flex items-center gap-2 mt-1">
+                    <p class="text-[8px] text-slate-500 uppercase font-bold">Patience</p>
+                    <div class="flex-1 h-1 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="patience-bar" class="h-full bg-green-400" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="bg-black/40 rounded-2xl p-4 border border-white/10 mb-2 text-center">
+            <p id="customer-trait" class="text-[8px] text-cyan-400 font-black uppercase mb-1">Trait: None</p>
+            <h2 id="offer-price" class="text-2xl font-black text-green-400 tracking-tighter">₹0</h2>
+        </div>
+        <div class="grid grid-cols-2 gap-3 mb-3">
+            <button onclick="declineOffer()" class="btn-tap py-3 bg-red-500/10 text-red-400 text-[10px] font-black rounded-xl uppercase">Decline</button>
+            <button onclick="counterOffer()" class="btn-tap py-3 bg-orange-500/10 text-orange-400 text-[10px] font-black rounded-xl border border-orange-500/20 uppercase">Counter (+10%)</button>
+        </div>
+        <button onclick="acceptOffer()" id="btn-accept" class="btn-tap w-full py-4 bg-green-500 text-white text-xs font-black rounded-xl uppercase shadow-lg">Accept & Sell</button>
+    </div>
+
+    <div id="test-drive-overlay">
+        <div class="text-center mb-8">
+            <h2 class="text-3xl font-black text-white uppercase tracking-tighter italic">Test Driving...</h2>
+            <p id="td-engine-status" class="text-orange-400 font-bold text-sm tracking-widest italic">STOCK ENGINE ACTIVE</p>
+        </div>
+        <div class="gauge-container">
+            <div id="gauge-zone" class="gauge-zone"></div>
+            <div id="gauge-pointer" class="gauge-pointer"></div>
+        </div>
+        <button onclick="performShift()" class="mt-12 px-12 py-6 bg-orange-500 text-white font-black rounded-2xl shadow-2xl shadow-orange-500/40 uppercase tracking-widest text-xl active:scale-95 transition-transform">SHIFT NOW!</button>
+    </div>
+
+    <div id="idle-modal">
+        <div class="glass-panel p-8 text-center max-w-sm w-11/12 border-cyan-500/30">
+            <h2 class="text-2xl font-black text-white uppercase italic mb-2">Welcome Back Boss</h2>
+            <p class="text-sm text-slate-300 mb-6">Your master mechanics kept the showroom running while you were gone.</p>
+            <div class="bg-black/50 p-4 rounded-xl border border-white/10 mb-6">
+                <p class="text-[10px] text-cyan-400 font-bold uppercase mb-1">Offline Profits</p>
+                <p id="idle-profit-text" class="text-3xl font-black text-green-400">₹0</p>
+            </div>
+            <button onclick="collectIdle()" class="w-full py-4 bg-cyan-500 text-white font-black uppercase rounded-xl shadow-[0_0_15px_rgba(34,211,238,0.4)]">Collect Cash</button>
+        </div>
+    </div>
+
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(freq, type, duration, vol) {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+        function sfxClick() { playTone(600, 'sine', 0.1, 0.05); }
+        function sfxCash() { playTone(1200, 'square', 0.1, 0.05); setTimeout(()=>playTone(1600, 'square', 0.2, 0.05), 100); }
+        function sfxError() { playTone(200, 'sawtooth', 0.2, 0.05); }
+        function sfxSuccess() { playTone(400, 'sine', 0.1, 0.05); setTimeout(()=>playTone(600, 'sine', 0.1, 0.05), 100); setTimeout(()=>playTone(1000, 'sine', 0.3, 0.05), 200); }
+
+        function spawnParticles() {
+            for(let i=0; i<25; i++) {
+                let p = document.createElement('div');
+                p.style.position = 'fixed'; p.style.left = '50%'; p.style.top = '50%';
+                p.style.width = '8px'; p.style.height = '8px';
+                p.style.backgroundColor = ['#fbbf24', '#4ade80', '#22d3ee', '#a855f7'][Math.floor(Math.random()*4)];
+                p.style.borderRadius = '50%'; p.style.pointerEvents = 'none'; p.style.zIndex = '9999';
+                let angle = Math.random() * Math.PI * 2; let speed = Math.random() * 120 + 40;
+                let dx = Math.cos(angle) * speed; let dy = Math.sin(angle) * speed;
+                p.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(0)`, opacity: 0 }], { duration: 1000, easing: 'cubic-bezier(.25,.8,.25,1)' });
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 1000);
+            }
+        }
+
+        function spawnCashPop(amount) {
+            const pop = document.createElement('div');
+            pop.className = 'cash-pop';
+            pop.innerText = `+₹${Math.floor(amount).toLocaleString('en-IN')}`;
+            pop.style.left = '50%'; pop.style.top = '40%';
+            document.body.appendChild(pop);
+            setTimeout(() => pop.remove(), 1200);
+        }
+
+        let audioStarted = false;
+
+        if (typeof PokiSDK !== 'undefined') {
+            PokiSDK.init().then(() => {
+                console.log("Poki SDK successfully initialized");
+                PokiSDK.gameLoadingStart();
+            }).catch(() => {
+                console.log("Initialized, but adblock is likely enabled.");
+            });
+        }
+
+        document.body.addEventListener('click', () => {
+            if (!audioStarted) {
+                if(audioCtx.state === 'suspended') audioCtx.resume();
+                const bgMusic = document.getElementById('bg-music');
+                if (bgMusic) {
+                    bgMusic.volume = 0.4;
+                    bgMusic.play().catch(e => console.log("Audio play blocked by browser."));
+                    audioStarted = true;
+                }
+            }
+        }, { once: true });
+
+        function triggerHaptic(duration = 30) {
+            if (navigator.vibrate) {
+                navigator.vibrate(duration);
+            }
+        }
+
+        function formatMoney(n) { return "₹" + Math.floor(n).toLocaleString('en-IN'); }
+
+        function triggerFloat(txt, color) {
+            const el = document.createElement('div'); el.className = 'float-info'; el.innerText = txt; el.style.color = color;
+            el.style.left = '50%'; el.style.top = '40%';
+            const fCont = document.getElementById('float-container');
+            if (fCont) fCont.appendChild(el);
+            setTimeout(() => { if(el && el.parentNode) el.parentNode.removeChild(el); }, 1500);
+        }
+
+        let scene, camera, renderer, currentModel, loader, controls;
+        let driveShake = 0, isInterior = false, currentActiveFile = "";
+        let ambLight, sunLight, rimLight, exhaustFlame;
+
+        let garageModelGlobal = null;
+        let raycaster, mouse;
+        let isDraggingCar = false;
+        let dragPlane;
+
+        function init3D() {
+            const container = document.getElementById('three-container');
+            if (!container) return;
+
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(35, container.clientWidth / container.clientHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, logarithmicDepthBuffer: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.physicallyCorrectLights = true;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.minDistance = 3; controls.maxDistance = 15;
+            controls.enablePan = false;
+
+            ambLight = new THREE.AmbientLight(0xffffff, 0.9); scene.add(ambLight);
+            sunLight = new THREE.DirectionalLight(0xffffff, 2.2); sunLight.position.set(5, 10, 5); scene.add(sunLight);
+            rimLight = new THREE.PointLight(0xa855f7, 1.5, 20); rimLight.position.set(-5, 5, -5); scene.add(rimLight);
+
+            camera.position.set(6, 2.5, 6); camera.lookAt(0, 0, 0);
+            loader = new THREE.GLTFLoader();
+
+            loader.load('garage.glb', (gltf) => {
+                garageModelGlobal = gltf.scene;
+                garageModelGlobal.scale.setScalar(5.0);
+                garageModelGlobal.position.set(0, -0.4, 0);
+                garageModelGlobal.visible = false;
+                scene.add(garageModelGlobal);
+
+                if (typeof PokiSDK !== 'undefined') PokiSDK.gameLoadingFinished();
+
+            }, undefined, (err) => {
+                console.log("Garage model not found yet.");
+                if (typeof PokiSDK !== 'undefined') PokiSDK.gameLoadingFinished();
+            });
+
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            dragPlane = new THREE.Mesh(
+                new THREE.PlaneGeometry(200, 200),
+                new THREE.MeshBasicMaterial({visible: false})
+            );
+            dragPlane.rotation.x = -Math.PI / 2;
+            dragPlane.position.y = -0.4;
+            scene.add(dragPlane);
+
+            container.addEventListener('pointerdown', (e) => {
+                if (!state.isGarageMode || !currentModel) return;
+                const rect = container.getBoundingClientRect();
+                mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+
+                const intersects = raycaster.intersectObject(currentModel, true);
+                if (intersects.length > 0) {
+                    isDraggingCar = true;
+                    controls.enabled = false;
+                }
+            });
+
+            container.addEventListener('pointermove', (e) => {
+                if (!isDraggingCar) return;
+                const rect = container.getBoundingClientRect();
+                mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+
+                const intersects = raycaster.intersectObject(dragPlane);
+                if (intersects.length > 0) {
+                    currentModel.position.x = intersects[0].point.x;
+                    currentModel.position.z = intersects[0].point.z;
+                }
+            });
+
+            container.addEventListener('pointerup', () => {
+                if (isDraggingCar) {
+                    isDraggingCar = false;
+                    controls.enabled = true;
+                    triggerHaptic(20);
+
+                    if (state.currentCarIndex !== -1) {
+                        state.ownedCars[state.currentCarIndex].garageX = currentModel.position.x;
+                        state.ownedCars[state.currentCarIndex].garageZ = currentModel.position.z;
+                        saveGame();
+                    }
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            });
+            animate();
+        }
+
+        function toggleGarageMode() {
+            sfxClick();
+            triggerHaptic(50);
+            state.isGarageMode = !state.isGarageMode;
+            const bg = document.getElementById('garage-gradient');
+            const btn = document.getElementById('garage-btn');
+
+            if (state.isGarageMode) {
+                if(bg) bg.style.display = 'none';
+                if(garageModelGlobal) garageModelGlobal.visible = true;
+
+                camera.position.set(12, 5, 12);
+                btn.style.borderColor = 'rgba(34, 197, 94, 1)';
+                btn.style.boxShadow = '0 0 15px rgba(34, 197, 94, 0.5)';
+                triggerFloat("GARAGE VIEW", "#22c55e");
+
+                if (state.currentCarIndex !== -1 && currentModel) {
+                    const car = state.ownedCars[state.currentCarIndex];
+                    currentModel.position.x = car.garageX || 0;
+                    currentModel.position.y = -0.4;
+                    currentModel.position.z = car.garageZ || 0;
+                }
+            } else {
+                if(bg) bg.style.display = 'block';
+                if(garageModelGlobal) garageModelGlobal.visible = false;
+
+                camera.position.set(6, 2.5, 6);
+                btn.style.borderColor = 'rgba(34, 197, 94, 0.5)';
+                btn.style.boxShadow = 'none';
+                triggerFloat("STUDIO VIEW", "#38bdf8");
+
+                if (currentModel) currentModel.position.set(0, 0, 0);
+            }
+            saveGame();
+        }
+
+        function generateDetailedCar(key, color, shine, trim) {
+            const group = new THREE.Group();
+            const bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), metalness: 0.7, roughness: 0.3 });
+            const base = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.3, 1.3), bodyMat); base.name = "car_body";
+            group.add(base);
+            exhaustFlame = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.5, 8), new THREE.MeshBasicMaterial({ color: 0xff4400, transparent: true, opacity: 0 }));
+            exhaustFlame.position.set(-1.3, 0.1, 0); exhaustFlame.rotation.z = Math.PI / 2;
+            group.add(exhaustFlame);
+            return group;
+        }
+
+        async function requestModel(filename, color, shine, trim, isRare) {
+            if (currentActiveFile === filename && currentModel && !state.forceUpdate) { updateMaterials(color, shine, trim, isRare); return; }
+            state.forceUpdate = false;
+            if (currentModel) scene.remove(currentModel);
+            currentActiveFile = filename;
+            const carKey = filename.replace('.glb', '').toLowerCase();
+
+            currentModel = generateDetailedCar(carKey, color, shine, trim);
+            scene.add(currentModel);
+
+            try {
+                if(filename.includes('.') && !filename.startsWith('data:')) {
+                    loader.load(filename, (gltf) => {
+                        scene.remove(currentModel);
+                        currentModel = gltf.scene;
+                        const box = new THREE.Box3().setFromObject(currentModel);
+                        const targetScale = (carKey === 'koenigsegg' || carKey === 'f40' || carKey === 'koenigsegg3' || carKey === 'gallardo') ? 4.0 : 3.5;
+                        currentModel.scale.setScalar(targetScale / Math.max(box.getSize(new THREE.Vector3()).x, 1));
+
+                        if(state.isGarageMode && state.currentCarIndex !== -1) {
+                            const car = state.ownedCars[state.currentCarIndex];
+                            currentModel.position.set(car.garageX || 0, -0.4, car.garageZ || 0);
+                        } else {
+                            currentModel.position.set(0,0,0);
+                        }
+
+                        updateMaterials(color, shine, trim, isRare);
+                        scene.add(currentModel);
+                    });
+                }
+            } catch(e) {}
+        }
+
+        function updateMaterials(color, shine, trim, isRare) {
+            if (!currentModel) return;
+            const factor = state.condition / 100;
+            const currentCar = state.ownedCars[state.currentCarIndex] || (state.auction && state.auction.car ? state.auction.car : null);
+            const finish = currentCar ? (currentCar.finish || 'Standard') : 'Standard';
+            const carName = currentCar ? currentCar.name : "";
+
+            const isVipVault = document.getElementById('vip-money') !== null;
+            const luxuryColors = [0x990000, 0x0a0a0a, 0x002266, 0xd4af37, 0xeeeeee, 0xcc4400, 0x113311];
+            const baseColor = isVipVault ? luxuryColors[state.currentCarIndex % luxuryColors.length] : color;
+
+            currentModel.traverse(n => {
+                if (n.isMesh && n.material) {
+                    const name = (n.name || "").toLowerCase();
+                    const matName = (n.material.name || "").toLowerCase();
+
+                    const badgeTerms = ['logo', 'badge', 'emblem', 'crest', 'symbol', 'decal', 'sticker', 'ornament', 'plate', 'license', 'ferrari', 'lambo', 'bugatti', 'porsche', 'cadillac', 'chevrolet', 'supra', 'aston', 'martin', 'rossolini', 'msa', 'text', 'brand', 'caspra', 'castra', 'castpia', 'watermark'];
+                    if (badgeTerms.some(term => name.includes(term) || matName.includes(term))) {
+                        n.visible = false;
+                        return;
+                    }
+
+                    if (carName === "Meister C-Line") {
+                        n.geometry.computeBoundingBox();
+                        const box = n.geometry.boundingBox;
+                        if (box) {
+                            const center = box.getCenter(new THREE.Vector3());
+                            if (center.z > 1.0 && center.y > 0.4 && center.y < 0.8 && Math.abs(center.x) < 0.3) {
+                                n.visible = false;
+                                return;
+                            }
+                        }
+                    }
+
+                    if (carName === "Auris V8") {
+                        n.geometry.computeBoundingBox();
+                        const box = n.geometry.boundingBox;
+                        if (box) {
+                            const center = box.getCenter(new THREE.Vector3());
+                            if (center.z > 1.2 && center.y > 0.3 && center.y < 0.6 && Math.abs(center.x) < 0.4) {
+                                n.visible = false;
+                                return;
+                            }
+                        }
+                    }
+
+                    const isProtected = ['glass', 'window', 'windshield', 'shadow', 'plane', 'ground', 'rim', 'alloy', 'wheel', 'tire', 'rubber', 'brake', 'disc'].some(term => name.includes(term) || matName.includes(term));
+                    if (isProtected) {
+                        return;
+                    }
+
+                    // --- OVERRIDE: Prevent the clay bug by saving the texture map for this specific model ---
+                    const isClayBugModel = (carName === "Meister C-Line");
+
+                    if (n.material.map && !isClayBugModel) {
+                        n.material.map = null;
+                        n.material.needsUpdate = true;
+                    }
+
+                    if (['backlight', 'tail', 'light', 'lamp'].some(term => name.includes(term) || matName.includes(term))) {
+                        n.material.color?.set(0xff0000);
+                        if (n.material.emissive) { n.material.emissive.set(0xff0000); n.material.emissiveIntensity = 3; }
+                        return;
+                    }
+
+                    const isTrim = ['trim', 'leather', 'seat', 'interior', 'dash', 'steering'].some(term => name.includes(term) || matName.includes(term));
+                    if (isTrim) {
+                        n.material.color?.set(trim || "#111111");
+                        n.material.needsUpdate = true;
+                        return;
+                    }
+
+                    const isBodyPart = ['body', 'paint', 'shell', 'exterior', 'car', 'main'].some(term => name.includes(term) || matName.includes(term));
+
+                    // --- OVERRIDE: Ensure the original textures aren't tinted solid pink ---
+                    if (isClayBugModel) {
+                        n.material.color?.setHex(0xffffff);
+                    } else if (typeof baseColor === 'string') {
+                        n.material.color?.set(baseColor);
+                    } else {
+                        n.material.color?.setHex(baseColor);
+                    }
+                    n.material.needsUpdate = true;
+
+                    if (isBodyPart || !isProtected) {
+                        if (finish === 'Matte') { n.material.metalness = 0.0; n.material.roughness = 0.9; n.material.clearcoat = 0.0; }
+                        else if (finish === 'Pearl') { n.material.metalness = 0.4; n.material.roughness = 0.2; n.material.clearcoat = 1.0; }
+                        else if (finish === 'Chrome') { n.material.metalness = 1.0; n.material.roughness = 0.0; n.material.clearcoat = 1.0; }
+                        else { n.material.metalness = (0.7 + ((shine||0) * 0.1)) * factor; n.material.roughness = (0.3 - ((shine||0) * 0.1)) + (1 - factor) * 0.5; }
+                    } else {
+                        n.material.metalness = 0.8;
+                        n.material.roughness = 0.2;
+                    }
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (controls) controls.update();
+
+            if (currentModel) {
+                if (isInterior) {
+                    camera.position.lerp(new THREE.Vector3(0.1, 0.5, 0.2), 0.08);
+                    camera.lookAt(0.8, 0.3, 0);
+                    currentModel.rotation.y = 0;
+                    if (controls) controls.enabled = false;
+                } else if (!isDraggingCar) {
+                    if (controls) controls.enabled = !state.testDrive.active;
+                }
+
+                if (driveShake > 0) {
+                    currentModel.position.set((Math.random()-0.5)*driveShake, (Math.random()-0.5)*driveShake, 0);
+                } else if (!state.isGarageMode && !isDraggingCar) {
+                    currentModel.position.set(0, 0, 0);
+                }
+            }
+            if (renderer && scene && camera) renderer.render(scene, camera);
+        }
+
+        const defaultState = {
+            money: 1500000, diamonds: 25, condition: 0, detailingLevel: 0, currentCarIndex: -1, staffCount: 0, prestige: 1, hype: 1.0, slots: 1,
+            brandRep: 1, globalMult: 1.0, dailyClaimed: false, isGarageMode: false, lastSavedTime: null,
+            ownedCars: [], salesLog: [], activeTrend: null, tutorialDone: false,
+            inventory: [
+                { name: "Meister C-Line", filename: 'cla.glb', buyPrice: 1200000, color: "#ef4444", trim: "#7c2d12", engine: 0, isRare: false, baseHP: 180, finish: 'Standard' },
+                { name: "Bavarian 3-Spec", filename: '3series.glb', buyPrice: 2800000, color: "#1d4ed8", trim: "#111827", engine: 0, isRare: false, baseHP: 255, finish: 'Standard' },
+                { name: "Auris V8", filename: 'r812.glb', buyPrice: 6500000, color: "#f8fafc", trim: "#111827", engine: 0, isRare: false, baseHP: 430, finish: 'Standard' },
+                { name: "Torino Gladiator", filename: 'gallardo.glb', buyPrice: 8500000, color: "#eab308", trim: "#111827", engine: 0, isRare: false, baseHP: 520, finish: 'Standard' }
+            ],
+            rareCars: [
+                { name: "Bouvetti Centurion", filename: 'centurion.glb', baseBid: 45000000, isRare: true, baseHP: 1500, finish: 'Standard' },
+                { name: "Torino Rebelto", filename: 'rebelto.glb', baseBid: 35000000, isRare: true, baseHP: 1000, finish: 'Standard' },
+                { name: "Stuttgart 99-GT", filename: 'stuttgart.glb', baseBid: 25000000, isRare: true, baseHP: 520, finish: 'Standard' }
+            ],
+            branches: [
+                { name: "London Outlet", cost: 5000000, reqRep: 3, owned: false, bonus: 0.25 },
+                { name: "Tokyo HQ", cost: 15000000, reqRep: 7, owned: false, bonus: 0.50 }
+            ],
+            auction: { active: false, car: null, currentBid: 0, timer: 10, highBidder: "" },
+            testDrive: { active: false, pointerPos: 0, speed: 4, direction: 1, interval: null, zone: { left: 130, width: 40 } },
+            vipProfiles: [
+                { name: "Dubai Royal", avatar: "👳‍♂️", trait: "Wealthy (+40%)", wealth: 1.4, patienceDrain: 20 },
+                { name: "Tech Billionaire", avatar: "👓", trait: "Impatience", wealth: 1.6, patienceDrain: 30 },
+                { name: "Elite Pro Racer", avatar: "🏎️", trait: "Speed Fanatic (2x)", wealth: 2.0, patienceDrain: 15, minEngine: 3 },
+                { name: "Material Connoisseur", avatar: "🎨", trait: "Finish Lover", wealth: 1.8, patienceDrain: 22, minBeauty: 1.5 }
+            ]
+        };
+
+        let state;
+        let idleProfitsPending = 0;
+
+        function loadGameData() {
+            try {
+                const savedState = localStorage.getItem('aevith_tycoon_save_v2');
+                state = savedState ? JSON.parse(savedState) : defaultState;
+                state.isGarageMode = false;
+
+                if (typeof state.tutorialDone === 'undefined') state.tutorialDone = false;
+
+                if (state.lastSavedTime && state.staffCount > 0) {
+                    const now = Date.now();
+                    const hoursGone = (now - state.lastSavedTime) / (1000 * 60 * 60);
+
+                    if (hoursGone > 0.08) {
+                        const cappedHours = Math.min(hoursGone, 24);
+                        idleProfitsPending = Math.floor(cappedHours * state.staffCount * 500000 * state.globalMult);
+                        if (idleProfitsPending > 0) {
+                            document.getElementById('idle-profit-text').innerText = formatMoney(idleProfitsPending);
+                            document.getElementById('idle-modal').style.display = 'flex';
+                            triggerHaptic(100);
+                        }
+                    }
+                }
+
+            } catch (e) {
+                state = defaultState;
+            }
+        }
+
+        function collectIdle() {
+            sfxSuccess();
+            spawnParticles();
+            state.money += idleProfitsPending;
+            document.getElementById('idle-modal').style.display = 'none';
+            spawnCashPop(idleProfitsPending);
+            idleProfitsPending = 0;
+            updateUI();
+        }
+
+        function saveGame() {
+            state.lastSavedTime = Date.now();
+            const stateToSave = {
+                ...state,
+                testDrive: { ...state.testDrive, interval: null },
+                auction: { ...state.auction, interval: null }
+            };
+            localStorage.setItem('aevith_tycoon_save_v2', JSON.stringify(stateToSave));
+
+            const ind = document.getElementById('save-indicator');
+            if(ind) {
+                ind.style.opacity = '1';
+                setTimeout(() => ind.style.opacity = '0', 1000);
+            }
+        }
+
+        function unlockAdCar() {
+            triggerHaptic(20);
+            sfxClick();
+            if (typeof PokiSDK !== 'undefined') {
+                if (document.getElementById('bg-music')) document.getElementById('bg-music').pause();
+                PokiSDK.rewardedBreak().then((success) => {
+                    if(success) {
+                        sfxSuccess();
+                        spawnParticles();
+                        state.ownedCars.push({ name: "Vigilante Phantom", filename: 'bat1.glb', buyPrice: 25000000, color: "#111111", trim: "#000000", engine: 3, isRare: true, baseHP: 900, finish: 'Matte', garageX: 0, garageZ: 0, condition: 100 });
+                        state.currentCarIndex = state.ownedCars.length - 1;
+                        state.condition = 100;
+                        triggerFloat("VIGILANTE UNLOCKED!", "#fbbf24");
+                        updateUI();
+                    } else {
+                        sfxError();
+                        triggerFloat("AD CANCELLED", "#ef4444");
+                    }
+                    if (document.getElementById('bg-music') && audioStarted) document.getElementById('bg-music').play();
+                });
+            } else {
+                sfxSuccess();
+                spawnParticles();
+                state.ownedCars.push({ name: "Vigilante Phantom", filename: 'bat1.glb', buyPrice: 25000000, color: "#111111", trim: "#000000", engine: 3, isRare: true, baseHP: 900, finish: 'Matte', garageX: 0, garageZ: 0, condition: 100 });
+                state.currentCarIndex = state.ownedCars.length - 1;
+                state.condition = 100;
+                triggerFloat("TEST: VIGILANTE UNLOCKED!", "#fbbf24");
+                updateUI();
+            }
+        }
+
+        function updateTutorial() {
+            if (state.tutorialDone) return;
+
+            const mText = document.getElementById('market-tutorial-text');
+            const firstCarBtn = document.querySelector('#market-list div');
+            const repairBtn = document.getElementById('btn-repair');
+            const acceptBtn = document.getElementById('btn-accept');
+
+            if(mText) mText.classList.add('hidden');
+            if(firstCarBtn) firstCarBtn.classList.remove('tutorial-pulse-blue');
+            if(repairBtn) { repairBtn.classList.remove('tutorial-pulse-red'); repairBtn.querySelector('span').innerText = "Repair"; }
+            if(acceptBtn) { acceptBtn.classList.remove('tutorial-pulse-green'); acceptBtn.innerText = "Accept & Sell"; }
+
+            if (state.ownedCars.length === 0 && state.inventory.length > 0 && state.money >= state.inventory[0].buyPrice) {
+                if(mText) { mText.classList.remove('hidden'); mText.innerText = "👇 CLICK TO BUY FIRST CAR 👇"; }
+                if(firstCarBtn) firstCarBtn.classList.add('tutorial-pulse-blue');
+            }
+            else if (state.ownedCars.length === 1 && state.condition < 100) {
+                if(repairBtn) {
+                    repairBtn.classList.add('tutorial-pulse-red');
+                    repairBtn.querySelector('span').innerText = "CLICK!";
+                }
+            }
+            else if (state.ownedCars.length === 1 && state.condition === 100) {
+                if (!state.currentCustomer) {
+                    checkArrival();
+                } else if (acceptBtn) {
+                    acceptBtn.classList.add('tutorial-pulse-green');
+                    acceptBtn.innerText = "SELL FOR PROFIT!";
+                }
+            }
+            else if (state.salesLog.length > 0) {
+                state.tutorialDone = true;
+                sfxSuccess();
+                spawnParticles();
+            }
+        }
+
+        function renderMarket() {
+            const list = document.getElementById('market-list'); if (!list) return;
+            let html = state.inventory.map(car => `<div onclick="buyCar('${car.name}')" class="min-w-[190px] h-[85px] glass-panel p-4 cursor-pointer hover:border-white/40 transition-all shadow-xl"><p class="text-[9px] font-black uppercase text-slate-400">${car.name}</p><p class="text-[11px] text-cyan-400 font-bold mt-1">${formatMoney(car.buyPrice)}</p></div>`).join('');
+
+            if (!state.ownedCars.some(c => c.name === "Vigilante Phantom")) {
+                html += `<div onclick="unlockAdCar()" class="min-w-[190px] h-[85px] glass-panel p-4 cursor-pointer border border-amber-500/50 shadow-[0_0_15px_rgba(245,158,11,0.2)] hover:scale-105 transition-all relative overflow-hidden">
+                    <div class="absolute -right-4 -top-4 w-12 h-12 bg-amber-500 rotate-45 flex items-end justify-center pb-1"><span class="text-[6px] font-black text-black -rotate-45">AD</span></div>
+                    <p class="text-[9px] font-black uppercase text-amber-400">Vigilante Phantom</p>
+                    <p class="text-[10px] text-white font-bold mt-1 flex items-center gap-1">▶ WATCH AD TO UNLOCK</p>
+                </div>`;
+            }
+
+            list.innerHTML = html;
+        }
+
+        function renderSales() {
+            const list = document.getElementById('sales-ledger-list'); if(!list) return;
+            if(state.salesLog.length === 0) { list.innerHTML = '<p class="text-[8px] text-slate-500 italic py-2">No sales yet.</p>'; return; }
+            list.innerHTML = state.salesLog.map(log => `<div class="bg-white/5 border border-white/10 rounded-lg p-2 flex justify-between items-center mb-1"><p class="text-[8px] font-bold text-white uppercase">${log.name}</p><p class="text-[9px] font-bold text-green-400">${formatMoney(log.price)}</p></div>`).join('');
+        }
+
+        function renderLeaderboard() {
+            const list = document.getElementById('leaderboard-list'); if(!list) return;
+            const rivals = [
+                { name: "Sotheby's Elite", value: 450000000, rep: 25 },
+                { name: "Dubai Motors", value: 210000000, rep: 18 },
+                { name: "Euro Exotic", value: 120000000, rep: 12 },
+                { name: "YOU (Dealership)", value: state.money + (state.ownedCars.length * 1000000), rep: state.brandRep }
+            ].sort((a,b) => b.value - a.value);
+            list.innerHTML = rivals.map((r, i) => `
+                <div class="flex justify-between items-center p-2 bg-white/5 rounded border border-white/5">
+                    <span class="text-[9px] font-bold text-slate-500">#${i+1}</span>
+                    <span class="text-[9px] font-black ${r.name.includes('YOU') ? 'text-cyan-400' : 'text-white'}">${r.name}</span>
+                    <span class="text-[9px] font-bold text-green-400">${formatMoney(r.value)}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderBranches() {
+            const list = document.getElementById('branch-list'); if(!list) return;
+            list.innerHTML = state.branches.map((b, i) => `
+                <button onclick="buyBranch(${i})" ${b.owned ? 'disabled' : ''} class="w-full p-3 bg-white/5 rounded-xl border border-white/10 flex justify-between items-center ${b.owned ? 'opacity-50' : 'hover:border-purple-400'}">
+                    <div class="text-left">
+                        <p class="text-[9px] font-black text-white uppercase">${b.name}</p>
+                        <p class="text-[7px] text-purple-400 font-bold">+${Math.floor(b.bonus*100)}% Global Price</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[9px] font-bold text-cyan-400">${b.owned ? 'OWNED' : formatMoney(b.cost)}</p>
+                        ${!b.owned ? `<p class="text-[7px] text-slate-500">Req. Rep LVL ${b.reqRep}</p>` : ''}
+                    </div>
+                </button>
+            `).join('');
+        }
+
+        function updateUI() {
+            const get = id => document.getElementById(id);
+            if(get('money-display')) get('money-display').innerText = formatMoney(state.money);
+            if(get('diamonds-display')) get('diamonds-display').innerText = state.diamonds;
+            if(get('prestige-text')) get('prestige-text').innerText = `PRESTIGE ${state.prestige}`;
+            if(get('brand-rep-display')) get('brand-rep-display').innerText = `LVL ${state.brandRep}`;
+            if(get('inv-count-display')) get('inv-count-display').innerText = `${state.ownedCars.length}/${state.slots}`;
+            if(get('prestige-cost-text')) get('prestige-cost-text').innerText = formatMoney(state.prestige * 2500000);
+
+            const car = state.auction.active ? state.auction.car : state.ownedCars[state.currentCarIndex];
+            if (car) {
+                if(get('car-name-display')) get('car-name-display').innerText = car.name;
+                if(get('percent-text')) get('percent-text').innerText = state.condition + "%";
+                if(get('progress-bar')) get('progress-bar').style.width = state.condition + "%";
+                if(get('repair-tiny-bar')) get('repair-tiny-bar').style.width = state.condition + "%";
+
+                // 1. Calculate stats with a safety check for 'NaN'
+// Check if currentHP and currentSpeed are valid numbers, otherwise default to 0
+const displayHP = (typeof currentHP === 'number' && !isNaN(currentHP)) ? currentHP : 0;
+const displaySpeed = (typeof currentSpeed === 'number' && !isNaN(currentSpeed)) ? currentSpeed : 0;
+
+// 2. Update the display elements safely
+if(get('hp-display')) get('hp-display').innerText = displayHP + " HP";
+if(get('speed-display')) get('speed-display').innerText = displaySpeed + " km/h";
+
+                for(let i=1; i<=3; i++) {
+                    const dot = get(`d-dot-${i}`); if (dot) dot.style.backgroundColor = state.detailingLevel >= i ? '#a855f7' : '#334155';
+                }
+                const isTrending = state.activeTrend && (state.activeTrend.value === car.color || state.activeTrend.value === car.name);
+                if(get('trend-tag')) get('trend-tag').classList.toggle('hidden', !isTrending);
+                requestModel(car.filename, car.color || "#ffffff", state.detailingLevel, car.trim || "#111111", car.isRare);
+            } else {
+                if(get('car-name-display')) get('car-name-display').innerText = "STOCK YOUR GARAGE";
+                if(get('trend-tag')) get('trend-tag').classList.add('hidden');
+                if(get('hp-display')) get('hp-display').innerText = "0 HP";
+                if(get('speed-display')) get('speed-display').innerText = "0 km/h";
+                if (currentModel) scene.remove(currentModel);
+                currentActiveFile = "";
+            }
+
+            const aucPanel = get('auction-active-panel');
+            const aucEntry = get('auc-entry-btn');
+            if (state.auction.active) {
+                if(aucPanel) aucPanel.classList.remove('hidden');
+                if(aucEntry) aucEntry.classList.add('hidden');
+                if(get('auc-car-name')) get('auc-car-name').innerText = state.auction.car.name;
+                if(get('auc-bid')) get('auc-bid').innerText = formatMoney(state.auction.currentBid);
+                if(get('auc-timer')) get('auc-timer').innerText = state.auction.timer.toFixed(1) + "s";
+            } else {
+                if(aucPanel) aucPanel.classList.add('hidden');
+                if(aucEntry) aucEntry.classList.remove('hidden');
+            }
+
+            const modal = get('customer-modal');
+            const ind = get('offer-indicator');
+            if (state.currentCustomer) {
+                if(modal) modal.classList.add('active');
+                if(get('offer-price')) get('offer-price').innerText = formatMoney(state.currentCustomer.offer);
+                if(get('customer-name')) get('customer-name').innerText = state.currentCustomer.name;
+                if(get('customer-avatar')) get('customer-avatar').innerText = state.currentCustomer.avatar;
+                if(get('customer-trait')) get('customer-trait').innerText = "Trait: " + state.currentCustomer.trait;
+                const pbar = get('patience-bar');
+                if(pbar) pbar.style.width = state.currentCustomer.patience + '%';
+                if(ind) ind.className = 'w-3 h-3 rounded-full bg-green-500 shadow-[0_0_15px_#22c55e] animate-pulse';
+            } else {
+                if(modal) modal.classList.remove('active');
+                if(ind) ind.className = 'w-3 h-3 rounded-full bg-slate-800';
+            }
+
+            renderMarket();
+            updateTutorial();
+            renderSales();
+            renderLeaderboard();
+            renderBranches();
+            saveGame();
+        }
+
+        function buyBranch(i) {
+            triggerHaptic(20);
+            const b = state.branches[i];
+            if (state.money >= b.cost && state.brandRep >= b.reqRep && !b.owned) {
+                sfxCash();
+                state.money -= b.cost; b.owned = true; state.globalMult += b.bonus;
+                triggerFloat("NEW BRANCH OPENED!", "#a855f7"); updateUI();
+            } else { sfxError(); triggerFloat("NOT ELIGIBLE", "#ef4444"); }
+        }
+
+        function setTab(tab) {
+            sfxClick();
+            triggerHaptic(10);
+            state.activeTab = tab;
+            ['staff', 'facility', 'studio', 'auction', 'sales', 'rank'].forEach(t => {
+                const el = document.getElementById(`view-${t}`); if(el) el.classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`tab-${t}`); if(btn) btn.classList.toggle('active', t === tab);
+            });
+            updateUI();
+        }
+
+        function buyCar(name) {
+            triggerHaptic(20);
+            if(state.ownedCars.length >= state.slots) { sfxError(); triggerFloat("GARAGE FULL!", "#ef4444"); return; }
+            const car = state.inventory.find(c => c.name === name);
+            if (state.money >= car.buyPrice) {
+                sfxCash();
+                state.money -= car.buyPrice;
+                state.ownedCars.push({...car, condition: 30, engine: 0, trim: "#111827", isRare: false, finish: 'Standard', garageX: 0, garageZ: 0});
+                state.currentCarIndex = state.ownedCars.length - 1; state.condition = 30; updateUI();
+            } else { sfxError(); triggerFloat("NEED MORE ₹", "#ef4444"); }
+        }
+
+        function repair() {
+            triggerHaptic(15);
+            if (state.currentCarIndex === -1 || state.condition >= 100) { sfxError(); return; }
+            sfxClick();
+            state.condition = Math.min(100, state.condition + 10);
+            if (state.ownedCars[state.currentCarIndex]) state.ownedCars[state.currentCarIndex].condition = state.condition;
+            updateUI();
+        }
+
+        function detail() {
+            triggerHaptic(20);
+            if (state.currentCarIndex === -1) { sfxError(); return; }
+            if (state.detailingLevel < 3 && state.condition >= 90) { sfxClick(); state.detailingLevel++; updateUI(); } else { sfxError(); }
+        }
+
+        function hireMechanic() {
+            triggerHaptic(20);
+            if (state.money >= 500000) { sfxSuccess(); spawnParticles(); state.money -= 500000; state.staffCount++; updateUI(); }
+            else { sfxError(); triggerFloat("NEED MORE ₹", "#ef4444"); }
+        }
+
+        function buySlot() {
+            triggerHaptic(20);
+            if (state.money >= state.slots * 1000000) { sfxSuccess(); spawnParticles(); state.money -= state.slots * 1000000; state.slots++; triggerFloat("SLOT UNLOCKED", "#22d3ee"); updateUI(); }
+            else { sfxError(); }
+        }
+
+        function upgradePrestige() {
+            triggerHaptic(30);
+            const cost = state.prestige * 2500000;
+            if (state.money >= cost) { sfxSuccess(); spawnParticles(); state.money -= cost; state.prestige++; triggerFloat(`PRESTIGE ${state.prestige}!`, "#a855f7"); updateUI(); }
+            else { sfxError(); triggerFloat("NEED MORE ₹", "#ef4444"); }
+        }
+
+        function claimDaily() {
+            triggerHaptic(20);
+            sfxClick();
+            if (typeof PokiSDK !== 'undefined') {
+                if (document.getElementById('bg-music')) document.getElementById('bg-music').pause();
+
+                PokiSDK.rewardedBreak().then((success) => {
+                    if(success) {
+                        sfxSuccess(); spawnParticles();
+                        state.money += 1000000;
+                        state.diamonds += 10;
+                        spawnCashPop(1000000);
+                        updateUI();
+                    } else {
+                        sfxError();
+                        triggerFloat("REWARD FAILED", "#ef4444");
+                    }
+                    if (document.getElementById('bg-music') && audioStarted) document.getElementById('bg-music').play();
+                });
+            } else {
+                sfxSuccess(); spawnParticles();
+                state.money += 1000000;
+                state.diamonds += 10;
+                spawnCashPop(1000000);
+                updateUI();
+            }
+        }
+
+        function toggleInterior() { triggerHaptic(10); sfxClick(); if (state.currentCarIndex !== -1) { isInterior = !isInterior; const btn = document.getElementById('view-mode-text'); if(btn) btn.innerText = isInterior ? "Outside" : "Inside"; updateUI(); } }
+        function tuneEngine() { triggerHaptic(20); if (state.currentCarIndex !== -1) { const car = state.ownedCars[state.currentCarIndex]; if (state.money >= 250000 && car.engine < 3) { sfxCash(); state.money -= 250000; car.engine++; updateUI(); } else { sfxError(); } } }
+        function setFinish(f) { triggerHaptic(15); if (state.currentCarIndex === -1) return; const car = state.ownedCars[state.currentCarIndex]; if (f === 'Matte' && state.money >= 100000) { sfxCash(); state.money -= 100000; car.finish = f; } else if (f === 'Pearl' && state.money >= 300000) { sfxCash(); state.money -= 300000; car.finish = f; } else if (f === 'Chrome' && state.diamonds >= 5) { sfxCash(); state.diamonds -= 5; car.finish = f; } else if (f === 'Standard') { sfxClick(); car.finish = f; } else { sfxError(); triggerFloat("NOT ENOUGH FUNDS", "#ef4444"); return; } state.forceUpdate = true; triggerFloat(f.toUpperCase() + " FINISH", "#22d3ee"); updateUI(); }
+
+        function takePhoto() {
+            triggerHaptic(50);
+            if (state.currentCarIndex === -1) return;
+            sfxClick();
+            const fl = document.getElementById('camera-flash'); if(fl) fl.style.display = 'block';
+            setTimeout(() => { if(fl) fl.style.display = 'none'; }, 50);
+            state.hype = Math.min(5.0, state.hype + 0.3); triggerFloat("HYPE UP!", "#fbbf24"); updateUI();
+        }
+
+        function prevInventoryCar() { triggerHaptic(10); sfxClick(); if (state.ownedCars.length > 1) { state.currentCarIndex = (state.currentCarIndex - 1 + state.ownedCars.length) % state.ownedCars.length; state.condition = state.ownedCars[state.currentCarIndex].condition; updateUI(); } }
+        function nextInventoryCar() { triggerHaptic(10); sfxClick(); if (state.ownedCars.length > 1) { state.currentCarIndex = (state.currentCarIndex + 1) % state.ownedCars.length; state.condition = state.ownedCars[state.currentCarIndex].condition; updateUI(); } }
+
+        function performShift() {
+            triggerHaptic(50);
+            clearInterval(state.testDrive.interval); const pos = state.testDrive.pointerPos;
+            if (pos >= 130 && pos <= 170) { sfxCash(); state.performanceMult += 0.3; triggerFloat("PERFECT SHIFT!", "#22c55e"); if (exhaustFlame) { const car = state.ownedCars[state.currentCarIndex]; if (car && car.engine >= 3) exhaustFlame.material.color.set(0x00ffff); else exhaustFlame.material.color.set(0xff4400); exhaustFlame.material.opacity = 1; setTimeout(() => { if(exhaustFlame) exhaustFlame.material.opacity = 0; }, 200); } }
+            else { sfxError(); state.condition -= 15; if(state.ownedCars[state.currentCarIndex]) state.ownedCars[state.currentCarIndex].condition = state.condition; }
+            const ov = document.getElementById('test-drive-overlay'); if(ov) ov.style.display = 'none';
+            state.testDrive.active = false; driveShake = 0; updateUI();
+        }
+
+        function startTestDrive() {
+            triggerHaptic(20);
+            if (state.currentCarIndex === -1 || state.condition < 80 || state.testDrive.active) { sfxError(); triggerFloat("Repair Required", "#ef4444"); return; }
+            sfxClick();
+            state.testDrive.active = true; state.testDrive.pointerPos = 0;
+            const ov = document.getElementById('test-drive-overlay'); if(ov) ov.style.display = 'flex';
+            const car = state.ownedCars[state.currentCarIndex];
+            if(document.getElementById('td-engine-status')) document.getElementById('td-engine-status').innerText = car.engine > 0 ? `STAGE ${car.engine} ENGINE ACTIVE` : "STOCK ENGINE ACTIVE";
+            state.testDrive.interval = setInterval(() => {
+                state.testDrive.pointerPos += 4 * (state.testDrive.direction || 1);
+                if (state.testDrive.pointerPos >= 300) state.testDrive.direction = -1;
+                if (state.testDrive.pointerPos <= 0) state.testDrive.direction = 1;
+                const ptr = document.getElementById('gauge-pointer'); if(ptr) ptr.style.left = state.testDrive.pointerPos + 'px';
+            }, 16);
+        }
+
+        function enterAuctionQueue() {
+            triggerHaptic(20);
+            if (state.ownedCars.length >= state.slots) { sfxError(); triggerFloat("GARAGE FULL!", "#ef4444"); return; }
+            if (state.money < 100000) { sfxError(); triggerFloat("NEED ₹1L", "#ef4444"); return; }
+            sfxCash();
+            state.money -= 100000;
+            const rare = state.rareCars[Math.floor(Math.random() * state.rareCars.length)];
+            state.auction = { active: true, car: rare, currentBid: rare.baseBid, timer: 10, highBidder: "" };
+            updateUI();
+            state.auction.interval = setInterval(() => {
+                state.auction.timer -= 0.1;
+                if (Math.random() > 0.96) { sfxClick(); state.auction.currentBid += 1000000; state.auction.highBidder = "Dubai Sheikh"; state.auction.timer = Math.min(10, state.auction.timer + 1); }
+                if (state.auction.timer <= 0) {
+                    clearInterval(state.auction.interval);
+                    if (state.auction.highBidder === "YOU") {
+                        sfxSuccess(); spawnParticles();
+                        state.money -= state.auction.currentBid;
+                        state.ownedCars.push({...state.auction.car, buyPrice: state.auction.currentBid, condition: 40, engine: 1, rim: 'stock', spoiler: true, trim: "#991b1b", finish: 'Standard', garageX: 0, garageZ: 0});
+                        state.currentCarIndex = state.ownedCars.length - 1; state.condition = 40; triggerFloat("WON AUCTION!", "#a855f7");
+                        triggerHaptic(100);
+                    } else { sfxError(); triggerFloat("LOST AUCTION", "#ef4444"); }
+                    state.auction.active = false; updateUI();
+                }
+                updateUI();
+            }, 100);
+        }
+
+        function placeAuctionBid() { triggerHaptic(10); if (state.money >= state.auction.currentBid + 1000000) { sfxClick(); state.auction.currentBid += 1000000; state.auction.highBidder = "YOU"; state.auction.timer = Math.min(10, state.auction.timer + 2); } else { sfxError(); } }
+
+        function exitAuction() {
+            triggerHaptic(20); sfxError();
+            if (state.auction.interval) clearInterval(state.auction.interval);
+            state.auction.active = false;
+            triggerFloat("AUCTION CANCELLED", "#ef4444");
+            updateUI();
+        }
+
+        function acceptOffer() {
+            triggerHaptic(50);
+            if (state.currentCustomer) {
+                sfxSuccess(); spawnParticles();
+                const car = state.ownedCars[state.currentCarIndex];
+                let beautyMult = 1.0;
+                if (car.finish === 'Matte') beautyMult = 1.2;
+                else if (car.finish === 'Pearl') beautyMult = 1.4;
+                else if (car.finish === 'Chrome') beautyMult = 1.7;
+                let salePrice = state.currentCustomer.offer * (1 + (state.prestige * 0.1)) * beautyMult * state.globalMult;
+                if(state.activeTrend && (state.activeTrend.value === car.color || state.activeTrend.value === car.name)) { salePrice *= 1.5; triggerFloat("TREND BONUS!", "#22c55e"); }
+
+                state.salesLog.push({ name: car.name, buyer: state.currentCustomer.name, price: salePrice });
+                state.money += salePrice;
+                spawnCashPop(salePrice);
+
+                if (salePrice > 5000000) state.brandRep++;
+                state.ownedCars.splice(state.currentCarIndex, 1);
+
+                state.currentCarIndex = state.ownedCars.length > 0 ? state.ownedCars.length - 1 : -1;
+
+                state.condition = state.currentCarIndex !== -1 ? state.ownedCars[state.currentCarIndex].condition : 0;
+                state.currentCustomer = null; updateUI();
+            }
+        }
+
+        function declineOffer() { triggerHaptic(20); sfxClick(); state.currentCustomer = null; updateUI(); }
+        function counterOffer() { triggerHaptic(10); sfxClick(); if (state.currentCustomer) { state.currentCustomer.patience -= state.currentCustomer.patienceDrain || 15; if (state.currentCustomer.patience <= 0) { state.currentCustomer = null; triggerFloat("WALKED AWAY", "#ef4444"); sfxError(); } else { state.currentCustomer.offer *= 1.1; } updateUI(); } }
+
+        function updateTrends() {
+            const trends = [{ type: 'color', value: '#ef4444', label: 'RED CARS WANTED (1.5x Bonus)' }, { type: 'color', value: '#eab308', label: 'YELLOW EXOTICS TRENDING (1.5x Bonus)' }, { type: 'model', value: 'Meister C-Line', label: 'C-LINE VALUES SPIKING (1.5x Bonus)' }];
+            state.activeTrend = trends[Math.floor(Math.random() * trends.length)];
+            const t = document.getElementById('ticker-text'); if(t) t.innerText = `Market Update: ${state.activeTrend.label} ... Opening new Global Branches ... Showroom Prestige increases appraisal value ...`;
+            updateUI();
+        }
+
+        function checkArrival() {
+            if (state.currentCarIndex !== -1 && state.condition >= 90 && !state.currentCustomer && !state.auction.active && Math.random() > (0.8 / state.hype)) {
+                const car = state.ownedCars[state.currentCarIndex];
+                let pool = state.vipProfiles.slice(0, 2);
+                if (car.engine >= state.vipProfiles[2].minEngine) pool.push(state.vipProfiles[2]);
+                let beautyVal = car.finish === 'Chrome' ? 1.7 : (car.finish === 'Pearl' ? 1.4 : 1.0);
+                if (beautyVal >= state.vipProfiles[3].minBeauty) pool.push(state.vipProfiles[3]);
+                const vip = pool[Math.floor(Math.random() * pool.length)];
+                state.currentCustomer = { ...vip, offer: car.buyPrice * 1.4 * vip.wealth * state.hype, patience: 100 };
+                updateUI();
+                triggerHaptic([50, 100, 50]);
+            }
+        }
+
+        window.onload = () => {
+            loadGameData();
+            init3D();
+            updateTrends();
+            updateUI();
+            setInterval(updateTrends, 60000);
+            setInterval(() => {
+                if (state.staffCount > 0 && state.currentCarIndex !== -1 && state.condition < 100) {
+                    state.condition = Math.min(100, state.condition + (state.staffCount * 0.5));
+                    if(state.ownedCars[state.currentCarIndex]) state.ownedCars[state.currentCarIndex].condition = state.condition;
+                    updateUI();
+                }
+                state.hype = Math.max(1.0, state.hype - 0.005);
+                checkArrival();
+            }, 3000);
+        };
+    </script>
+    <!-- START OF BUSINESS OPERATIONS BRIDGE -->
+<script>
+    (function() {
+        // We wrap your existing acceptOffer function to inject the new profit logic
+        const originalAcceptOffer = window.acceptOffer;
+
+       window.acceptOffer = function() {
+    // Safety check: if state hasn't loaded, don't crash
+    if (!state || !state.businessUpgrades) {
+        console.warn("Aevith Labs System: Data not yet synchronized.");
+        return;
+    }
+
+    // Existing logic...
+    const bu = state.businessUpgrades || {};
+    // ... rest of your code
+
+
+            if (state.currentCustomer && car) {
+                let flatBonus = 0;
+                let multiplier = 1.0;
+
+                // 2. Apply ECU Tuning Station Bonus (+₹50 Lakh)
+                if (bu.laptop) {
+                    flatBonus += 5000000;
+                }
+
+                // 3. Apply Service Bay Lift Bonus (+15%)
+                if (bu.lift) {
+                    multiplier += 0.15;
+                }
+
+                // 4. Apply Moonphase Watch Status Bonus (+10%)
+                if (bu.watch) {
+                    multiplier += 0.10;
+                }
+
+                // Inject the business profit into the offer before the original function runs
+                const originalOffer = state.currentCustomer.offer;
+                state.currentCustomer.offer = (originalOffer * multiplier) + flatBonus;
+
+                // 5. Visual Addiction Feedback
+                if (bu.laptop || bu.lift || bu.watch) {
+                    setTimeout(() => {
+                        const extra = state.currentCustomer.offer - originalOffer;
+                        triggerFloat(`BUSINESS BONUS: +₹${Math.floor(extra).toLocaleString('en-IN')}`, "#22d3ee");
+                    }, 500);
+                }
+            }
+
+            // Execute your original game code (No changes made to original functions)
+            originalAcceptOffer();
+        };
+
+        // 6. 3D Model Garage Loader Hook
+        const originalToggleGarageMode = window.toggleGarageMode;
+        window.toggleGarageMode = function() {
+            originalToggleGarageMode();
+
+            const bu = state.businessUpgrades || {};
+
+            // Render the Lift in 3D if owned
+            if (bu.lift && !scene.getObjectByName('garage_lift_asset')) {
+                loader.load('hydraulic_car_lift.glb', (gltf) => {
+                    const lift = gltf.scene;
+                    lift.name = 'garage_lift_asset';
+                    lift.position.set(0, -0.4, 0);
+                    lift.visible = state.isGarageMode;
+                    scene.add(lift);
+                });
+            }
+
+            // Render the Laptop in 3D if owned
+            if (bu.laptop && !scene.getObjectByName('garage_laptop_asset')) {
+                loader.load('gaming_laptop.glb', (gltf) => {
+                    const laptop = gltf.scene;
+                    laptop.name = 'garage_laptop_asset';
+                    laptop.position.set(3, 1, -2);
+                    laptop.scale.setScalar(0.5);
+                    laptop.visible = state.isGarageMode;
+                    scene.add(laptop);
+                });
+            }
+        };
+    })();
+</script>
+<!-- END OF BUSINESS OPERATIONS BRIDGE -->
+ <!-- START OF BUSINESS OPERATIONS BRIDGE -->
+<script>
+    (function() {
+        // 1. DATA SYNC: This fixes the missing line in loadGameData
+        // It ensures the business assets are recognized even if the original function doesn't have them.
+        window.addEventListener('load', () => {
+    if (typeof state !== 'undefined') {
+        state.businessUpgrades = state.businessUpgrades || { laptop: false, lift: false, watch: false, server: false };
+    }
+
+    // MARKETING SERVER: If owned, force Hype to 100% every 2 seconds
+    setInterval(() => {
+        const bu = state.businessUpgrades || {};
+        if (bu.server) {
+            state.hype = 2.0; // 2.0 represents 100% hype in your engine
+            if (typeof updateUI === 'function') updateUI();
+        }
+    }, 2000);
+});
+
+        // 2. PROFIT MULTIPLIER HOOK
+        const originalAcceptOffer = window.acceptOffer;
+        window.acceptOffer = function() {
+            const bu = state.businessUpgrades || {};
+            const car = state.ownedCars[state.currentCarIndex];
+
+            // THIS GOES INSIDE window.acceptOffer IN YOUR BRIDGE AT THE BOTTOM OF index.html
+if (state.currentCustomer && car) {
+    let flatBonus = bu.laptop ? 5000000 : 0;
+    let multiplier = 1.0;
+    if (bu.lift) multiplier += 0.15;
+    if (bu.watch) multiplier += 0.10;
+
+    const originalOffer = state.currentCustomer.offer;
+    // Mathematically maximize the profit
+    state.currentCustomer.offer = (originalOffer * multiplier) + flatBonus;
+
+    if (bu.laptop || bu.lift || bu.watch) {
+        // TIMED NOTIFICATION: Triggers 100ms after the sale logic to ensure visibility
+        setTimeout(() => {
+            if (typeof triggerFloat === 'function') {
+                const extra = state.currentCustomer.offer - originalOffer;
+                triggerFloat(`BUSINESS BONUS: +₹${Math.floor(extra).toLocaleString('en-IN')}`, "#22d3ee");
+            }
+        }, 100);
+    }
+originalAcceptOffer();
+};
+
+                const originalOffer = state.currentCustomer.offer;
+                state.currentCustomer.offer = (originalOffer * multiplier) + flatBonus;
+
+                if (bu.laptop || bu.lift || bu.watch) {
+                    setTimeout(() => {
+                        const extra = state.currentCustomer.offer - originalOffer;
+                        triggerFloat(`BUSINESS BONUS: +₹${Math.floor(extra).toLocaleString('en-IN')}`, "#22d3ee");
+                    }, 500);
+                }
+            }
+            originalAcceptOffer();
+
+        // 3. 3D MODEL GARAGE LOADER HOOK
+        const originalToggleGarageMode = window.toggleGarageMode;
+        window.toggleGarageMode = function() {
+            originalToggleGarageMode();
+            const bu = state.businessUpgrades || {};
+
+            // Render the Lift in 3D if owned
+            if (bu.lift && !scene.getObjectByName('garage_lift_asset')) {
+                loader.load('hydraulic_car_lift.glb', (gltf) => {
+                    const lift = gltf.scene;
+                    lift.name = 'garage_lift_asset';
+                    lift.position.set(0, -0.4, 0);
+                    lift.visible = state.isGarageMode;
+                    scene.add(lift);
+                });
+            }
+
+            // Render the Laptop in 3D if owned
+            if (bu.laptop && !scene.getObjectByName('garage_laptop_asset')) {
+                loader.load('gaming_laptop.glb', (gltf) => {
+                    const laptop = gltf.scene;
+                    laptop.name = 'garage_laptop_asset';
+                    laptop.position.set(3, 1, -2);
+                    laptop.scale.setScalar(0.5);
+                    laptop.visible = state.isGarageMode;
+                    scene.add(laptop);
+                });
+            }
+
+            // Update visibility for existing assets
+            const l1 = scene.getObjectByName('garage_lift_asset');
+            const l2 = scene.getObjectByName('garage_laptop_asset');
+            if(l1) l1.visible = state.isGarageMode;
+            if(l2) l2.visible = state.isGarageMode;
+        };
+    })();
+    // GLOBAL OPERATIONS BRIDGE (Add at Line 1521)
+(function() {
+    window.addEventListener('load', () => {
+        // Initialize global assets if missing
+        state.globalAssets = state.globalAssets || { svj: false, jet: false, adsActive: false };
+
+        // 1. DYNAMIC HYPE ENGINE (Instagram Ads)
+        setInterval(() => {
+            if (state.globalAssets.adsActive) {
+                // Boost hype by 5% every 5 seconds
+                state.hype = Math.min(2.0, state.hype + 0.1);
+                if (typeof updateUI === 'function') updateUI();
+            }
+        }, 5000);
+
+        // 2. MAINTENANCE DEDUCTION (The "Realism" Tax)
+        setInterval(() => {
+            if (state.money > 100000) {
+                let dailyCost = 1000;
+                if (state.globalAssets.svj) dailyCost += 15000;
+                if (state.globalAssets.jet) dailyCost += 120000;
+
+                state.money -= dailyCost;
+                if (typeof updateUI === 'function') updateUI();
+            }
+        }, 15000); // Deduct every 15 seconds
+    });
+
+    // 3. RENDER THE SVJ & MONEY IN GARAGE
+    const originalToggle = window.toggleGarageMode;
+    window.toggleGarageMode = function() {
+        originalToggle();
+        const ga = state.globalAssets || {};
+
+        // Load Aventador SVJ if owned
+        if (ga.svj && !scene.getObjectByName('svj_asset')) {
+            loader.load('aven.glb', (gltf) => {
+                const svj = gltf.scene;
+                svj.name = 'svj_asset';
+                svj.position.set(-5, 0, 5); // Positioned in the "VIP Spot"
+                svj.visible = state.isGarageMode;
+                scene.add(svj);
+            });
+        }
+        // Load Money Stacks if capital > 100 Crore
+        if (state.money > 1000000000 && !scene.getObjectByName('money_visual')) {
+            loader.load('money_stacks.glb', (gltf) => {
+                const money = gltf.scene;
+                money.name = 'money_visual';
+                money.position.set(3, 0.8, -1.5); // On the desk next to the laptop
+                money.scale.setScalar(0.2);
+                money.visible = state.isGarageMode;
+                scene.add(money);
+            });
+        }
+    };
+});
+</script>
+</body>
+</html>
