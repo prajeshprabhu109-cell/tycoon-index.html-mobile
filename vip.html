@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta charset="UTF-8">
+    <title>Supercar Tycoon - VIP Executive Vault</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;700;900&display=swap');
+
+        /* ============================================
+           BASE STYLES
+        ============================================ */
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000000;
+            color: #fbbf24;
+            overflow: hidden;
+            height: 100dvh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            margin: 0; padding: 0;
+        }
+
+        .gold-gradient {
+            background: linear-gradient(rgba(10, 5, 0, 0.6), rgba(0, 0, 0, 0.9)),
+                url('https://cdn.sanity.io/images/j29qhhdl/production/f83979ebc93090c5d200918ee8c027c1659c61dd-1280x719.jpg');
+            background-size: cover;
+            background-position: center;
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+        }
+
+        .vip-glass {
+            background: rgba(20, 15, 5, 0.85);
+            backdrop-filter: blur(25px);
+            border: 1px solid rgba(251, 191, 36, 0.2);
+            border-radius: 1.5rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        .gold-btn {
+            background: linear-gradient(135deg, #fbbf24, #d97706);
+            color: #000;
+            font-weight: 900;
+            text-transform: uppercase;
+            padding: 14px;
+            border-radius: 12px;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            font-size: 10px;
+            letter-spacing: 1.5px;
+            box-shadow: 0 4px 15px rgba(217, 119, 6, 0.3);
+            width: 100%;
+        }
+        .gold-btn:active {
+            transform: scale(0.97);
+            filter: brightness(1.1);
+        }
+
+        /* ── DESKTOP SIDEBAR ─────────────────────── */
+        .vip-sidebar {
+            width: 320px;
+            height: calc(100dvh - 40px);
+            margin: 20px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        /* ── 3D CONTAINER ────────────────────────── */
+        #three-container {
+            flex: 1;
+            position: relative;
+            cursor: grab;
+            min-width: 0;
+            overflow: hidden;
+        }
+        #three-container:active { cursor: grabbing; }
+
+        .vip-badge {
+            font-size: 8px;
+            font-weight: 900;
+            padding: 4px 12px;
+            border: 1px solid #fbbf24;
+            color: #fbbf24;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            white-space: nowrap;
+        }
+
+        #float-container { position: absolute; inset: 0; pointer-events: none; z-index: 100; }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* ── HUD NAV (car name strip) ────────────── */
+        .hud-top-center {
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            white-space: nowrap;
+        }
+
+        @keyframes shimmer {
+            0% { opacity: 0.5; }
+            50% { opacity: 1; }
+            100% { opacity: 0.5; }
+        }
+        .animate-shimmer { animation: shimmer 3s infinite; }
+
+        .float-info {
+            position: absolute; font-weight: 900; font-size: 14px;
+            pointer-events: none; z-index: 200; text-shadow: 0 2px 5px rgba(0,0,0,0.8);
+        }
+
+        @keyframes popUpFade {
+            0%   { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+            50%  { transform: translate(-50%, -40px) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -60px) scale(1); }
+        }
+        .cash-pop {
+            position: fixed; color: #fbbf24; font-weight: 900; font-size: 24px;
+            text-shadow: 0 0 10px rgba(251, 191, 36, 0.8), 0 2px 4px rgba(0,0,0,1);
+            pointer-events: none; z-index: 9999; animation: popUpFade 1.2s ease-out forwards;
+        }
+
+        /* ── OUTER FLEX WRAPPER ──────────────────── */
+        .flex.h-full.relative.z-10 {
+            height: 100dvh;
+            overflow: hidden;
+        }
+
+        /* ============================================
+           MOBILE  (≤ 768px)
+        ============================================ */
+        @media (max-width: 768px) {
+
+            body { overflow: hidden; height: 100dvh; }
+
+            /* Stack sidebar ON TOP, 3D viewer below */
+            .flex.h-full.relative.z-10 {
+                flex-direction: column !important;
+                height: 100dvh;
+                overflow: hidden;
+            }
+
+            /* ── SIDEBAR: compact horizontal top strip ── */
+            .vip-sidebar {
+                width: 100% !important;
+                height: auto !important;
+                max-height: 52vh;
+                margin: 0 !important;
+                padding: 10px 10px 6px 10px !important;
+                gap: 6px !important;
+                border-radius: 0 !important;
+                overflow: hidden;
+                flex-shrink: 0;
+            }
+
+            /* Header row — badge + exit button */
+            .vip-sidebar > div:first-child {
+                margin-bottom: 4px !important;
+            }
+
+            /* Balance block */
+            #vip-money {
+                font-size: 1.6rem !important;
+                line-height: 1.1;
+            }
+
+            /* Diamonds row */
+            .flex.justify-center.items-center.gap-2.mt-4 {
+                margin-top: 4px !important;
+            }
+
+            /* Scrollable content area inside sidebar */
+            .flex-1.space-y-6.no-scrollbar.overflow-y-auto {
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 4px !important;
+                gap: 8px !important;
+            }
+            /* Tighten all section gaps on mobile */
+            .flex-1.space-y-6 > * { margin-bottom: 6px !important; }
+
+            /* Daily drop / section boxes — less padding */
+            .bg-black\/50.border.border-amber-500\/20.rounded-xl.p-4 {
+                padding: 8px !important;
+            }
+
+            /* Buttons — full tap target but compact */
+            .gold-btn { padding: 10px !important; font-size: 9px !important; }
+
+            button.w-full.py-3,
+            button.w-full.py-4 {
+                padding-top: 8px !important;
+                padding-bottom: 8px !important;
+                font-size: 9px !important;
+            }
+
+            /* Dividers — thinner */
+            .h-px.bg-amber-500\/10 { margin: 4px 0 !important; }
+
+            /* Footer */
+            .mt-auto.pt-4.border-t { padding-top: 4px !important; display: none; }
+
+            /* ── 3D VIEWER: fills remaining height ── */
+            #three-container {
+                flex: 1 !important;
+                width: 100% !important;
+                min-height: 0 !important;
+                border-radius: 0 !important;
+            }
+
+            /* HUD strip inside 3D — smaller & responsive */
+            .hud-top-center {
+                top: 8px !important;
+                padding: 6px 12px !important;
+                gap: 8px !important;
+                border-radius: 10px !important;
+            }
+            .hud-top-center button {
+                font-size: 1.2rem !important;
+                padding: 6px 10px !important;
+            }
+            .hud-top-center #car-name {
+                font-size: 9px !important;
+                letter-spacing: 0.1em !important;
+            }
+            .hud-top-center div.min-w-\[180px\] {
+                min-width: 120px !important;
+            }
+
+            /* Balance display alias */
+            #balance-display, .vault-balance {
+                font-size: 1rem !important;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+
+        /* ============================================
+           VERY SMALL PHONES (≤ 375px)
+        ============================================ */
+        @media (max-width: 375px) {
+            .vip-sidebar { max-height: 55vh; padding: 8px !important; }
+            #vip-money { font-size: 1.3rem !important; }
+            .gold-btn { padding: 8px !important; }
+        }
+    </style>
+</head>
+<body onclick="unlockAudio()">
+
+    <audio id="bg-music" src="song2.mp3" loop></audio>
+
+    <div class="gold-gradient"></div>
+
+    <div class="flex h-full relative z-10">
+        <div class="vip-sidebar vip-glass p-8">
+            <div class="flex justify-between items-center mb-8 flex-shrink-0">
+                <span class="vip-badge animate-shimmer">EXECUTIVE VIP</span>
+                <button onclick="sfxClick(); setTimeout(()=>window.location.href='index.html', 150);" class="text-[9px] font-black text-stone-500 uppercase hover:text-white transition-colors p-2">Exit Vault ◀</button>
+            </div>
+
+            <div class="mb-6 text-center flex-shrink-0">
+                <p class="text-[10px] text-amber-500/50 font-black uppercase tracking-[0.4em] mb-2">Vault Balance</p>
+                <h1 id="vip-money" class="text-4xl font-black text-white italic tracking-tighter">₹0</h1>
+                <div class="flex justify-center items-center gap-2 mt-4">
+                    <span class="text-cyan-400">💎</span>
+                    <p id="vip-diamonds" class="text-[11px] text-cyan-400 font-black tracking-widest">0</p>
+                </div>
+            </div>
+
+            <div class="flex-1 space-y-6 no-scrollbar overflow-y-auto pb-6">
+
+                <div class="bg-black/50 border border-amber-500/20 rounded-xl p-4">
+                    <div class="flex justify-between items-center mb-3">
+                        <p class="text-[9px] font-black text-white uppercase tracking-widest">VIP Daily Drop</p>
+                        <span id="streak-count" class="text-[8px] text-amber-500 font-black bg-amber-500/10 px-2 py-1 rounded">Streak: 0</span>
+                    </div>
+                    <p class="text-[7px] text-stone-400 mb-3 uppercase italic">Day 3 grants a 100💎 Bonus</p>
+                    <button id="btn-vip-daily" onclick="claimVipDaily()" class="w-full py-3 bg-amber-500 text-[9px] font-black text-black rounded-lg uppercase transition-all shadow-[0_0_15px_rgba(245,158,11,0.3)] hover:scale-[1.02] active:scale-95">Claim Reward</button>
+                </div>
+
+                <div class="h-px bg-amber-500/10"></div>
+
+                <div>
+                    <p class="text-[10px] font-black text-amber-500 uppercase tracking-widest border-b border-amber-500/20 pb-3 mb-4">Elite Customization</p>
+                    <button onclick="applyLuxuryFinish('Gold')" class="gold-btn w-full flex flex-col items-center mb-3">
+                        <span>24K Gold Nano-Plating</span>
+                        <span class="text-[7px] opacity-70 mt-1 uppercase italic tracking-normal font-normal">Apply Elite Shader (100💎)</span>
+                    </button>
+                    <button onclick="applyLuxuryFinish('Carbon')" class="w-full py-4 bg-stone-900/50 border border-stone-800 rounded-xl text-[10px] font-black text-stone-400 uppercase tracking-widest hover:border-amber-500/50 hover:text-amber-500 transition-all">
+                        Forged Carbon Finish
+                    </button>
+                </div>
+
+                <div class="h-px bg-amber-500/10"></div>
+
+                <div>
+                    <p class="text-[10px] font-black text-amber-500 uppercase tracking-widest border-b border-amber-500/20 pb-3 mb-4">Executive Perks</p>
+                     <!-- Add this button at the very end of your sidebar in vip.html -->
+<button onclick="window.location.href='buy.html'" class="w-full py-4 mt-4 bg-cyan-900/40 border border-cyan-400/50 rounded-xl text-[10px] font-black text-cyan-400 uppercase tracking-widest hover:bg-cyan-400 hover:text-black transition-all">
+    📊 Operations Center
+</button>
+                    <button id="btn-perk-2x" onclick="buyPerk('2x')" class="w-full py-3 bg-green-900/30 border border-green-500/30 rounded-xl text-[9px] font-black text-green-400 uppercase hover:bg-green-800/50 transition-all flex flex-col items-center mb-3">
+                        <span>2X Global Revenue</span>
+                        <span class="text-[7px] text-stone-400 font-normal mt-1 tracking-wider">Cost: ₹10,00,00,000</span>
+                    </button>
+
+                    <button id="btn-perk-auto" onclick="buyPerk('auto')" class="w-full py-3 bg-cyan-900/30 border border-cyan-500/30 rounded-xl text-[9px] font-black text-cyan-400 uppercase hover:bg-cyan-800/50 transition-all flex flex-col items-center">
+                        <span>Auto-Detailer Suite</span>
+                        <span class="text-[7px] text-stone-400 font-normal mt-1 tracking-wider">Cost: 200 💎</span>
+                    </button>
+                </div>
+
+                <div class="h-px bg-amber-500/10"></div>
+
+                <div>
+                    <p class="text-[10px] font-black text-amber-500 uppercase tracking-widest border-b border-amber-500/20 pb-3 mb-4">Elite Missions</p>
+
+                    <div class="bg-black/50 border border-amber-500/20 rounded-xl p-4 mb-3">
+                        <div class="flex justify-between items-center mb-2">
+                            <p class="text-[9px] font-black text-white uppercase">Billionaire Club</p>
+                            <span class="text-[8px] text-amber-500 font-black">50 💎</span>
+                        </div>
+                        <p class="text-[7px] text-stone-400 mb-3">Reach ₹10,00,00,000 Bank Balance</p>
+                        <div class="h-1.5 bg-stone-900 rounded-full overflow-hidden mb-3">
+                            <div id="m1-progress" class="h-full bg-amber-500 transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                        <button id="btn-m1" onclick="claimMission(1)" class="w-full py-3 bg-stone-800 text-[9px] font-black text-stone-500 rounded-lg uppercase pointer-events-none transition-colors">In Progress</button>
+                    </div>
+
+                    <div class="bg-black/50 border border-amber-500/20 rounded-xl p-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <p class="text-[9px] font-black text-white uppercase">The Collector</p>
+                            <span class="text-[8px] text-green-400 font-black">₹5 CR</span>
+                        </div>
+                        <p class="text-[7px] text-stone-400 mb-3">Own 5 VIP Class Vehicles</p>
+                        <div class="h-1.5 bg-stone-900 rounded-full overflow-hidden mb-3">
+                            <div id="m2-progress" class="h-full bg-green-500 transition-all duration-1000" style="width: 0%"></div>
+                        </div>
+                        <button id="btn-m2" onclick="claimMission(2)" class="w-full py-3 bg-stone-800 text-[9px] font-black text-stone-500 rounded-lg uppercase pointer-events-none transition-colors">In Progress</button>
+                    </div>
+                </div>
+
+                <div class="h-px bg-amber-500/10"></div>
+
+                <div>
+                    <p class="text-[10px] font-black text-amber-500 uppercase tracking-widest border-b border-amber-500/20 pb-3 mb-4">Global VIP Rankings</p>
+                    <div id="vip-leaderboard" class="space-y-2">
+                        </div>
+                </div>
+
+            </div>
+
+            <div class="mt-auto pt-4 border-t border-amber-500/10 text-center flex-shrink-0">
+                <p class="text-[8px] text-stone-700 uppercase font-black tracking-[0.3em]">Encrypted Session v1.0</p>
+            </div>
+        </div>
+
+        <div id="three-container">
+            <div class="hud-top-center vip-glass px-10 py-5 flex items-center gap-12 shadow-2xl border-amber-500/20">
+                 <button onclick="prevCar()" class="text-amber-500 text-3xl p-4 hover:scale-125 transition-transform">◀</button>
+                 <div class="text-center min-w-[180px]">
+                     <p id="car-name" class="text-xs font-black text-white uppercase tracking-[0.3em] italic">---</p>
+                     <p class="text-[8px] font-bold text-amber-600 uppercase tracking-widest mt-1">Master-Tier Asset</p>
+                 </div>
+                 <button onclick="nextCar()" class="text-amber-500 text-3xl p-4 hover:scale-125 transition-transform">▶</button>
+            </div>
+            <div id="float-container"></div>
+        </div>
+    </div>
+
+    <script>
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(freq, type, duration, vol) {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+        function sfxClick() { playTone(700, 'sine', 0.1, 0.05); }
+        function sfxCash() { playTone(1200, 'square', 0.1, 0.05); setTimeout(()=>playTone(1600, 'square', 0.2, 0.05), 100); }
+        function sfxError() { playTone(200, 'sawtooth', 0.2, 0.05); }
+        function sfxSuccess() {
+            playTone(400, 'sine', 0.1, 0.05);
+            setTimeout(()=>playTone(600, 'sine', 0.1, 0.05), 100);
+            setTimeout(()=>playTone(1000, 'sine', 0.3, 0.05), 200);
+        }
+
+        function triggerHaptic(duration = 30) {
+            if (navigator.vibrate) navigator.vibrate(duration);
+        }
+
+        function spawnParticles() {
+            for(let i=0; i<25; i++) {
+                let p = document.createElement('div');
+                p.style.position = 'fixed';
+                p.style.left = '50%'; p.style.top = '50%';
+                p.style.width = '8px'; p.style.height = '8px';
+                p.style.backgroundColor = ['#fbbf24', '#4ade80', '#22d3ee', '#a855f7'][Math.floor(Math.random()*4)];
+                p.style.borderRadius = '50%';
+                p.style.pointerEvents = 'none';
+                p.style.zIndex = '9999';
+                p.style.boxShadow = `0 0 8px ${p.style.backgroundColor}`;
+                let angle = Math.random() * Math.PI * 2;
+                let speed = Math.random() * 120 + 40;
+                let dx = Math.cos(angle) * speed;
+                let dy = Math.sin(angle) * speed;
+                p.animate([
+                    { transform: 'translate(0,0) scale(1)', opacity: 1 },
+                    { transform: `translate(${dx}px, ${dy}px) scale(0)`, opacity: 0 }
+                ], { duration: 1000, easing: 'cubic-bezier(.25,.8,.25,1)' });
+                document.body.appendChild(p);
+                setTimeout(() => p.remove(), 1000);
+            }
+        }
+
+        let audioStarted = false;
+        function unlockAudio() {
+            if (!audioStarted) {
+                if(audioCtx.state === 'suspended') audioCtx.resume();
+                const bgMusic = document.getElementById('bg-music');
+                if (bgMusic) {
+                    bgMusic.volume = 0.4;
+                    bgMusic.play().catch(e => console.log("Audio play blocked by browser."));
+                    audioStarted = true;
+                }
+            }
+        }
+
+        let state = {};
+
+        function loadGame() {
+            try {
+                const savedState = localStorage.getItem('aevith_tycoon_save_v2');
+                if (savedState) {
+                    state = JSON.parse(savedState);
+                } else {
+                    state = { money: 0, diamonds: 0, currentCarIndex: 0, ownedCars: [] };
+                }
+            } catch (e) {
+                state = { money: 0, diamonds: 0, currentCarIndex: 0, ownedCars: [] };
+            }
+
+            if (!state.vipPerks) state.vipPerks = { income2x: false, autoDetail: false };
+            if (!state.vipMissions) state.vipMissions = { m1: false, m2: false };
+            if (typeof state.vipStreak === 'undefined') state.vipStreak = 0;
+            if (typeof state.lastVipClaim === 'undefined') state.lastVipClaim = null;
+
+            const vipCars = [
+                { name: "Bouvetti Centurion", filename: "bug.glb", finish: "Standard", buyPrice: 50000000 },
+                { name: "Pegasus Zephyr", filename: "pag.glb", finish: "Standard", buyPrice: 40000000 },
+                { name: "Torino Rebelto", filename: "lamrev.glb", finish: "Standard", buyPrice: 35000000 },
+                { name: "Stuttgart 99-GT", filename: "por.glb", finish: "Standard", buyPrice: 25000000 },
+                { name: "Ashton Vanguard", filename: "aston.glb", finish: "Standard", buyPrice: 45000000 },
+                { name: "Chevromet Corlet", filename: 'chev.glb', buyPrice: 1200000, finish: 'Standard' },
+                { name: "Tissan 350Z", filename: "tissan.glb", finish: "Standard", buyPrice: 4500000 },
+                { name: "Topta Supra", filename: "topta.glb", finish: "Standard", buyPrice: 8500000 },
+                { name: "Kitubshi Eclipse", filename: "kit.glb", finish: "Standard", buyPrice: 3200000 },
+                { name: "Chinside Maxda", filename: "chin.glb", finish: "Standard", buyPrice: 2900000 },
+                { name: "Maxda 1993", filename: "max.glb", finish: "Standard", buyPrice: 5000000 },
+                { name: "Vigilante Night-Rider", filename: "bat1.glb", finish: "Standard", buyPrice: 25000000 },
+                { name: "Aura Sielle", filename: "aura.glb", finish: "Standard", buyPrice: 6500000 }
+            ];
+
+            vipCars.forEach(vipCar => {
+                if (!state.ownedCars.some(car => car.name === vipCar.name)) {
+                    state.ownedCars.push(vipCar);
+                }
+            });
+
+            state.currentCarIndex = state.ownedCars.findIndex(car => car.name === "Bouvetti Centurion");
+            if(state.currentCarIndex === -1) state.currentCarIndex = 0;
+        }
+
+        function saveGame() {
+            const stateToSave = {
+                ...state,
+                testDrive: state.testDrive ? { ...state.testDrive, interval: null } : {},
+                auction: state.auction ? { ...state.auction, interval: null } : {}
+            };
+            localStorage.setItem('aevith_tycoon_save_v2', JSON.stringify(stateToSave));
+        }
+
+        const formatMoney = (n) => "₹" + Math.floor(n).toLocaleString('en-IN');
+
+        function triggerFloat(txt, color) {
+            const el = document.createElement('div');
+            el.className = 'float-info absolute font-black text-base z-[100] pointer-events-none uppercase italic tracking-widest';
+            el.innerText = txt; el.style.color = color; el.style.left = '50%'; el.style.top = '40%';
+            document.getElementById('float-container').appendChild(el);
+            let y = 40; let op = 1;
+            const anim = setInterval(() => {
+                y -= 0.5; op -= 0.02; el.style.top = y + '%'; el.style.opacity = op;
+                if(op <= 0) { clearInterval(anim); el.remove(); }
+            }, 16);
+        }
+
+        function claimVipDaily() {
+            triggerHaptic(40);
+            const now = Date.now();
+            const msInDay = 24 * 60 * 60 * 1000;
+
+            if (!state.lastVipClaim || now - state.lastVipClaim > msInDay) {
+                if (state.lastVipClaim && now - state.lastVipClaim > msInDay * 2) {
+                    state.vipStreak = 1;
+                } else {
+                    state.vipStreak++;
+                }
+
+                state.lastVipClaim = now;
+                sfxSuccess(); spawnParticles();
+
+                if (state.vipStreak % 3 === 0) {
+                    state.diamonds += 100;
+                    triggerFloat("DAY 3: +100💎 SECURED", "#22d3ee");
+                } else {
+                    state.money += 10000000;
+                    triggerFloat("+₹1 CR CLAIMED", "#4ade80");
+                }
+
+                updateUI(); saveGame();
+            } else {
+                sfxError(); triggerFloat("AVAILABLE TOMORROW", "#ef4444");
+            }
+        }
+
+        function buyPerk(type) {
+            triggerHaptic(30);
+            if (type === '2x') {
+                if (state.vipPerks.income2x) { sfxError(); triggerFloat("ALREADY OWNED", "#ef4444"); return; }
+                if (state.money >= 100000000) {
+                    sfxSuccess(); spawnParticles();
+                    state.money -= 100000000;
+                    state.globalMult += 1.0;
+                    state.vipPerks.income2x = true;
+                    triggerFloat("2X REVENUE SECURED", "#fbbf24");
+                } else { sfxError(); triggerFloat("NEED ₹10 CR", "#ef4444"); }
+            } else if (type === 'auto') {
+                if (state.vipPerks.autoDetail) { sfxError(); triggerFloat("ALREADY OWNED", "#ef4444"); return; }
+                if (state.diamonds >= 200) {
+                    sfxSuccess(); spawnParticles();
+                    state.diamonds -= 200;
+                    state.vipPerks.autoDetail = true;
+                    triggerFloat("AUTO-DETAILER ACTIVE", "#22d3ee");
+                } else { sfxError(); triggerFloat("NEED 200💎", "#ef4444"); }
+            }
+            updateUI(); saveGame();
+        }
+
+        function claimMission(id) {
+            triggerHaptic(50);
+            if (id === 1 && !state.vipMissions.m1) {
+                sfxSuccess(); spawnParticles();
+                state.diamonds += 50;
+                state.vipMissions.m1 = true;
+                triggerFloat("+50💎 CLAIMED", "#22d3ee");
+            } else if (id === 2 && !state.vipMissions.m2) {
+                sfxSuccess(); spawnParticles();
+                state.money += 50000000;
+                state.vipMissions.m2 = true;
+                triggerFloat("+₹5 CR CLAIMED", "#4ade80");
+            }
+            updateUI(); saveGame();
+        }
+
+        function renderVipLeaderboard() {
+            const list = document.getElementById('vip-leaderboard');
+            if (!list) return;
+
+            const myNetWorth = state.money + (state.diamonds * 1000000);
+            const rivals = [
+                { name: "Sheikh Al-Maktoum", wealth: 1500000000 },
+                { name: "Monaco Syndicate", wealth: 800000000 },
+                { name: "Silicon Baron", wealth: 450000000 },
+                { name: "YOU (DA)", wealth: myNetWorth, isMe: true }
+            ].sort((a,b) => b.wealth - a.wealth);
+
+            list.innerHTML = rivals.slice(0,4).map((r, i) => `
+                <div class="flex justify-between items-center p-3 bg-black/40 rounded-lg border ${r.isMe ? 'border-amber-500/50' : 'border-white/5'}">
+                    <span class="text-[9px] font-bold text-slate-500 w-4">#${i+1}</span>
+                    <span class="text-[9px] font-black ${r.isMe ? 'text-amber-400' : 'text-white'} uppercase flex-1">${r.name}</span>
+                    <span class="text-[9px] font-bold text-green-400">${formatMoney(r.wealth)}</span>
+                </div>
+            `).join('');
+        }
+
+        function updateUI() {
+            document.getElementById('vip-money').innerText = formatMoney(state.money);
+            document.getElementById('vip-diamonds').innerText = state.diamonds.toLocaleString();
+
+            const btnDaily = document.getElementById('btn-vip-daily');
+            document.getElementById('streak-count').innerText = `Streak: ${state.vipStreak}`;
+            const msInDay = 24 * 60 * 60 * 1000;
+            if (state.lastVipClaim && Date.now() - state.lastVipClaim < msInDay) {
+                btnDaily.innerText = "CLAIMED TODAY";
+                btnDaily.className = "w-full py-3 bg-amber-900/30 text-[9px] font-black text-amber-500/50 rounded-lg uppercase pointer-events-none";
+            } else {
+                btnDaily.innerText = "CLAIM REWARD";
+                btnDaily.className = "w-full py-3 bg-amber-500 text-[9px] font-black text-black rounded-lg uppercase transition-all shadow-[0_0_15px_rgba(245,158,11,0.3)] hover:scale-[1.02] active:scale-95";
+            }
+
+            const btn2x = document.getElementById('btn-perk-2x');
+            if (state.vipPerks.income2x) {
+                btn2x.innerHTML = "<span>OWNED: 2X REVENUE</span>";
+                btn2x.className = "w-full py-4 bg-green-900/10 border border-green-500/20 rounded-xl text-[9px] font-black text-green-500 uppercase opacity-50 cursor-not-allowed mb-3";
+            }
+            const btnAuto = document.getElementById('btn-perk-auto');
+            if (state.vipPerks.autoDetail) {
+                btnAuto.innerHTML = "<span>OWNED: AUTO-DETAILER</span>";
+                btnAuto.className = "w-full py-4 bg-cyan-900/10 border border-cyan-500/20 rounded-xl text-[9px] font-black text-cyan-500 uppercase opacity-50 cursor-not-allowed";
+            }
+
+            let m1Pct = Math.min(100, (state.money / 100000000) * 100);
+            document.getElementById('m1-progress').style.width = m1Pct + '%';
+            const btnM1 = document.getElementById('btn-m1');
+            if (state.vipMissions.m1) {
+                btnM1.innerText = "COMPLETED";
+                btnM1.className = "w-full py-3 bg-green-900/30 text-[9px] font-black text-green-500 rounded-lg uppercase pointer-events-none";
+            } else if (m1Pct >= 100) {
+                btnM1.innerText = "CLAIM REWARD (50💎)";
+                btnM1.className = "w-full py-3 bg-amber-500 hover:bg-amber-400 text-[9px] font-black text-black rounded-lg uppercase cursor-pointer transition-colors shadow-[0_0_15px_rgba(245,158,11,0.4)]";
+                btnM1.style.pointerEvents = 'auto';
+            }
+
+            const vipNames = ["Bouvetti Centurion", "Pegasus Zephyr", "Torino Rebelto", "Stuttgart 99-GT", "Ashton Vanguard", "Chevromet Corlet", "Tissan 350Z", "Topta Supra", "Kitubshi Eclipse", "Chinside Maxda", "Maxda 1993", "Vigilante Night-Rider", "Aura Sielle"];
+            let vipCount = 0;
+            state.ownedCars.forEach(c => { if(vipNames.includes(c.name)) vipCount++; });
+            let m2Pct = Math.min(100, (vipCount / 5) * 100);
+            document.getElementById('m2-progress').style.width = m2Pct + '%';
+            const btnM2 = document.getElementById('btn-m2');
+            if (state.vipMissions.m2) {
+                btnM2.innerText = "COMPLETED";
+                btnM2.className = "w-full py-3 bg-green-900/30 text-[9px] font-black text-green-500 rounded-lg uppercase pointer-events-none";
+            } else if (m2Pct >= 100) {
+                btnM2.innerText = "CLAIM REWARD (₹5 CR)";
+                btnM2.className = "w-full py-3 bg-green-500 hover:bg-green-400 text-[9px] font-black text-black rounded-lg uppercase cursor-pointer transition-colors shadow-[0_0_15px_rgba(34,197,94,0.4)]";
+                btnM2.style.pointerEvents = 'auto';
+            }
+
+            renderVipLeaderboard();
+        }
+
+        let scene, camera, renderer, controls, currentModel, currentFile = "", loader;
+
+        function init3D() {
+            const container = document.getElementById('three-container');
+            if (!container) return;
+
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(28, container.clientWidth / container.clientHeight, 0.1, 1000);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, logarithmicDepthBuffer: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ReinhardToneMapping;
+            renderer.toneMappingExposure = 1.8;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 0.4;
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+
+            const sun = new THREE.DirectionalLight(0xffffff, 2.5);
+            sun.position.set(10, 15, 10);
+            scene.add(sun);
+
+            const rim = new THREE.PointLight(0xffffff, 3, 25);
+            rim.position.set(-10, 5, -10);
+            scene.add(rim);
+
+            camera.position.set(12, 4, 12);
+            loader = new THREE.GLTFLoader();
+            animate();
+            loadCar();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = container.clientWidth / container.clientHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(container.clientWidth, container.clientHeight);
+            });
+        }
+
+        function loadCar() {
+            const car = state.ownedCars[state.currentCarIndex];
+            if (!car || !car.filename) return;
+
+            if (currentFile === car.filename && currentModel) {
+                updateMaterials();
+                return;
+            }
+
+            if (currentModel) scene.remove(currentModel);
+            currentFile = car.filename;
+
+            try {
+                loader.load(car.filename, (gltf) => {
+                    currentModel = gltf.scene;
+                    const box = new THREE.Box3().setFromObject(currentModel);
+                    currentModel.scale.setScalar(4.5 / Math.max(box.getSize(new THREE.Vector3()).x, 1));
+                    scene.add(currentModel);
+                    updateMaterials();
+                }, undefined, (err) => {
+                    generateFallback();
+                });
+            } catch (err) {
+                generateFallback();
+            }
+
+            document.getElementById('car-name').innerText = car.name;
+        }
+
+        function generateFallback() {
+            if (currentModel) scene.remove(currentModel);
+            const geo = new THREE.BoxGeometry(2.5, 0.45, 1.25);
+            const mat = new THREE.MeshStandardMaterial({ color: 0x1c1917, metalness: 0.9, roughness: 0.1 });
+            currentModel = new THREE.Mesh(geo, mat);
+            scene.add(currentModel);
+        }
+
+        function updateMaterials() {
+            if (!currentModel) return;
+            const finish = state.ownedCars[state.currentCarIndex].finish;
+
+            // Automatically select a luxury paint color based on the car index
+            const luxuryColors = [0x990000, 0x0a0a0a, 0x002266, 0xd4af37, 0xeeeeee, 0xcc4400, 0x113311];
+            const baseColor = luxuryColors[state.currentCarIndex % luxuryColors.length];
+
+            currentModel.traverse(n => {
+                if (n.isMesh && n.material) {
+                    const name = (n.name || "").toLowerCase();
+                    const matName = (n.material.name || "").toLowerCase();
+
+                    // 1. HIDE ALL 3D BADGES (Added extra protection)
+                    const badgeTerms = ['logo', 'badge', 'emblem', 'crest', 'symbol', 'decal', 'sticker', 'ornament', 'plate', 'license', 'ferrari', 'lambo', 'bugatti', 'porsche', 'cadillac', 'chevrolet', 'supra', 'aston', 'martin', 'rossolini', 'msa', 'text', 'brand'];
+                    if (badgeTerms.some(term => name.includes(term) || matName.includes(term))) {
+                        n.visible = false; return;
+                    }
+
+                    // 2. TEXTURE WIPE: NUKE ALL COPYRIGHTED IMAGES FROM THE BODY (BUT PROTECT SHADOW PLANES)
+                    const isProtected = name.includes('glass') || name.includes('window') || name.includes('tire') || name.includes('wheel') || name.includes('shadow') || name.includes('plane') || name.includes('ground') || matName.includes('glass') || matName.includes('tire') || matName.includes('shadow');
+
+                    if (!isProtected && n.material.map) {
+                        n.material.map = null; // Destroys the image wrapper
+                        n.material.needsUpdate = true;
+                    }
+
+                    // 3. APPLY VIP FINISHES AND LUXURY PAINT
+                    if (finish === 'Gold' && !isProtected) {
+                        n.material.color?.setHex(0xffd700);
+                        n.material.metalness = 1.0;
+                        n.material.roughness = 0.05;
+                    } else if (finish === 'Carbon' && !isProtected) {
+                        n.material.color?.setHex(0x111111);
+                        n.material.metalness = 0.8;
+                        n.material.roughness = 0.2;
+                    } else if (!isProtected) {
+                        // Apply the new luxury base color to replace the gray
+                        n.material.color?.setHex(baseColor);
+                        n.material.metalness = 0.7;
+                        n.material.roughness = 0.2;
+                    }
+                }
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if(controls) controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function applyLuxuryFinish(f) {
+            triggerHaptic(20);
+            if (state.diamonds >= 100) {
+                sfxCash();
+                state.diamonds -= 100;
+                state.ownedCars[state.currentCarIndex].finish = f;
+                updateMaterials(); updateUI();
+                saveGame();
+                triggerFloat(f.toUpperCase() + " APPLIED", "#fbbf24");
+            } else {
+                sfxError();
+                triggerFloat("NEED 100💎", "#ef4444");
+            }
+        }
+
+        function nextCar() { sfxClick(); triggerHaptic(10); state.currentCarIndex = (state.currentCarIndex + 1) % state.ownedCars.length; loadCar(); saveGame(); }
+        function prevCar() { sfxClick(); triggerHaptic(10); state.currentCarIndex = (state.currentCarIndex - 1 + state.ownedCars.length) % state.ownedCars.length; loadCar(); saveGame(); }
+
+        window.onload = () => {
+            loadGame();
+            init3D();
+            updateUI();
+
+            setInterval(() => {
+                if (state.vipPerks && state.vipPerks.autoDetail) {
+                    let repaired = false;
+                    state.ownedCars.forEach(c => {
+                        if(c.condition < 100) { c.condition = 100; repaired = true; }
+                    });
+                    if(repaired) { updateUI(); saveGame(); }
+                }
+            }, 5000);
+        };
+    </script>
+</body>
+</html>
